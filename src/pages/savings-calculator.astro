@@ -1,0 +1,19 @@
+---
+import Base from '../layouts/Base.astro'
+import Footer from '../components/Footer.astro'
+import SavingsCalculator from '../components/SavingsCalculator'
+import '@fontsource-variable/geist-mono';
+import '../styles/global.css'
+---
+
+<Base title="Savings calculator" description="How much we'll have, and what it's for">
+  <meta slot="head" name="robots" content="noindex" />
+  <div class="flex-1 flex items-center justify-center py-12">
+    <div class="max-w-[720px] w-full">
+      <a href="/" class="hover:text-hotpink">← Back to home</a>
+      <h1 class="font-semibold text-xl mt-6 mb-10"># savings calculator</h1>
+      <SavingsCalculator client:load />
+    </div>
+  </div>
+  <Footer />
+</Base>
