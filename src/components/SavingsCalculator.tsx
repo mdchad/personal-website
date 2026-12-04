@@ -16,9 +16,9 @@ const LEGACY_KEYS = ['saving-calculator:v2', 'saving-calculator:v1']
 
 const DEFAULTS: State = {
   target: '2027-10',
-  sources: [{ id: 'bank', name: 'Bank', now: 50000, monthly: 5000 }],
+  sources: [{ id: 'bank', name: 'Bank', now: 30000, monthly: 5000 }],
   goals: [
-    { id: 'hdb', name: 'HDB 4 room', amount: 450000 },
+    { id: 'hdb', name: 'HDB 4 room', amount: 550000 },
     { id: 'reno', name: 'Renovations', amount: 50000 },
   ],
   offsets: [
@@ -332,7 +332,7 @@ export default function SavingsCalculator() {
           </p>
         <button
           type="button"
-          className="mt-6 text-sm text-fg-secondary/60 hover:text-hotpink"
+          className="mt-6 text-sm text-fg-secondary/60 dark:text-white/50 hover:text-hotpink"
           onClick={() => setS(DEFAULTS)}
         >
           reset
