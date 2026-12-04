@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import MonthPicker from './MonthPicker'
 
 type Item = { id: string; name: string; amount: number }
 type Source = { id: string; name: string; now: number; monthly: number }
@@ -21,8 +22,8 @@ const DEFAULTS: State = {
     { id: 'reno', name: 'Renovations', amount: 50000 },
   ],
   offsets: [
-    { id: 'cpf-oa', name: 'CPF OA', amount: 0 },
-    { id: 'grants', name: 'HDB grants', amount: 0 },
+    { id: 'cpf-oa', name: 'CPF OA', amount: 100000 },
+    { id: 'grants', name: 'HDB grants', amount: 100000 },
   ],
 }
 
@@ -82,6 +83,8 @@ function targetLabel(target: string, style: 'long' | 'short' = 'long') {
   )
 }
 
+const grouped = new Intl.NumberFormat('en-SG', { maximumFractionDigits: 0 })
+
 const inputCls =
   'w-full bg-transparent border-b border-dashed border-black/40 dark:border-white/40 py-1 outline-none focus:border-hotpink tabular-nums'
 
@@ -96,18 +99,50 @@ function NumberInput({
 }) {
   // Text input rather than type="number": a number input keeps "01" on screen
   // because it equals 1, so React never rewrites it. Here the shown string is
-  // always derived from the parsed value, so leading zeros disappear.
+  // always derived from the parsed value, so leading zeros disappear and
+  // thousands separators are added.
+  const ref = useRef<HTMLInputElement>(null)
+  // digits to the left of the caret, so it stays put when commas shift
+  const caretDigits = useRef<number | null>(null)
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    const want = caretDigits.current
+    if (!el || want === null || document.activeElement !== el) return
+    caretDigits.current = null
+    let pos = 0
+    if (el.value === '0') pos = 1 // typing after a lone 0 replaces it
+    else for (let seen = 0; pos < el.value.length && seen < want; pos++) {
+      if (/\d/.test(el.value[pos])) seen++
+    }
+    el.setSelectionRange(pos, pos)
+  })
+
   return (
     <input
+      ref={ref}
       type="text"
       inputMode="numeric"
-      pattern="[0-9]*"
       className={`${inputCls} ${className}`}
-      value={Number.isFinite(value) ? String(value) : '0'}
+      value={grouped.format(Number.isFinite(value) ? value : 0)}
       onFocus={(e) => e.target.select()}
       onChange={(e) => {
-        const digits = e.target.value.replace(/\D/g, '')
-        onChange(digits === '' ? 0 : Number(digits))
+        let raw = e.target.value
+        let caret = e.target.selectionStart ?? raw.length
+        // a lone 0 is a placeholder: typing on either side of it replaces it
+        if (value === 0 && raw.length > 1) {
+          const at = raw.startsWith('0') ? 0 : raw.endsWith('0') ? raw.length - 1 : -1
+          if (at >= 0) {
+            raw = raw.slice(0, at) + raw.slice(at + 1)
+            if (at < caret) caret--
+          }
+        }
+        const digits = raw.replace(/\D/g, '')
+        const n = digits === '' ? 0 : Number(digits)
+        // leading zeros are dropped from the shown value, so don't count them
+        const leading = digits.length - String(n).length
+        caretDigits.current = Math.max(0, raw.slice(0, caret).replace(/\D/g, '').length - leading)
+        onChange(n)
       }}
     />
   )
@@ -118,7 +153,7 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
     <button
       type="button"
       aria-label={`remove ${label}`}
-      className="pb-1 text-fg-secondary/60 hover:text-hotpink"
+      className="pb-1 text-fg-secondary/60 dark:text-white/50 hover:text-hotpink"
       onClick={onClick}
     >
       ×
@@ -204,15 +239,14 @@ export default function SavingsCalculator() {
           <button type="button" className="mt-4 text-sm hover:text-hotpink" onClick={sources.add}>
             + add account
           </button>
-          <label className={`block mt-6 ${muted}`}>
+          <div className={`mt-6 ${muted}`}>
             <span className="text-sm">by</span>
-            <input
-              type="month"
-              className={inputCls}
+            <MonthPicker
+              className={`${inputCls} cursor-pointer`}
               value={s.target}
-              onChange={(e) => set('target', e.target.value)}
+              onChange={(v) => set('target', v)}
             />
-          </label>
+          </div>
           <div className="mt-6">
             <p className={`text-sm ${muted}`}>
               by {targetLabel(s.target)} ({n} months)
@@ -286,15 +320,16 @@ export default function SavingsCalculator() {
 
         <div className="mt-4 border-t border-black dark:border-white pt-4 flex justify-between items-baseline">
           <span className={`text-sm ${muted}`}>{diff >= 0 ? 'left over' : 'short by'}</span>
-          <span className={`text-2xl font-semibold ${diff < 0 ? 'text-hotpink' : ''}`}>
+          <span className={`text-2xl font-semibold ${diff < 0 ? 'text-hotpink' : 'text-green-500'}`}>
             {sgd.format(Math.abs(diff))}
           </span>
         </div>
-        {diff < 0 && n > 0 && (
           <p className={`mt-2 text-sm text-right ${muted}`}>
-            save {sgd.format(Math.ceil(needMonthly))}/month in total to get there
+            {diff < 0 && n > 0
+              ? (`save ${sgd.format(Math.ceil(needMonthly))}/month in total to get there`)
+              : ( 'Yeayyy we can buy our dream home'
+              )}
           </p>
-        )}
         <button
           type="button"
           className="mt-6 text-sm text-fg-secondary/60 hover:text-hotpink"
