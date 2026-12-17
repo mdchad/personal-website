@@ -24,6 +24,7 @@ const invite = {
   mapsQuery: 'The Iris @ City Plaza, 810 Geylang Rd, Singapore 409286',
   programme: [
     ['11.00am', 'Majlis bermula', 'Reception begins'],
+    ['1.30pm', 'Sanding', 'Dais ceremony'],
     ['4.00pm', 'Majlis berakhir', 'Reception ends'],
   ],
   contacts: [
@@ -34,12 +35,14 @@ const invite = {
 }
 
 const gcalStamp = (iso: string) => new Date(iso).toISOString().replace(/[-:]|\.\d{3}/g, '')
-const calendarUrl =
+const calendarFor = (event: string) =>
   'https://calendar.google.com/calendar/render?action=TEMPLATE' +
-  `&text=${encodeURIComponent(`Walimatul Urus ${invite.groom} & ${invite.bride}`)}` +
+  `&text=${encodeURIComponent(`${event} ${invite.groom} & ${invite.bride}`)}` +
   `&dates=${gcalStamp(invite.start)}/${gcalStamp(invite.end)}` +
   `&location=${encodeURIComponent(`${invite.venueName}, ${invite.venueAddress.replace(/\n/g, ', ')}`)}` +
   `&details=${encodeURIComponent(invite.hashtag)}`
+const calendarUrl = calendarFor('Walimatul Urus')
+const calendarUrlEn = calendarFor('Wedding Reception')
 const mapsEmbedUrl = `https://www.google.com/maps?q=${encodeURIComponent(invite.mapsQuery)}&output=embed`
 const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(invite.mapsQuery)}`
 
@@ -61,14 +64,25 @@ const hostLines = (s: string) => s.split(' & ')
 // "Given Bin/Binte Father" → given name, then the bin/binte line below
 const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
 // QR rendered at build time as inline SVG, in the card's sage on transparent
-const qrSvg = await QRCode.toString(pageUrl, {
-  type: 'svg', margin: 0, errorCorrectionLevel: 'M',
-  color: { dark: '#5f6b4eff', light: '#00000000' },
-})
+const qrOpts = { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#5f6b4eff', light: '#00000000' } } as const
+const qrSvg = await QRCode.toString(pageUrl, qrOpts)
+// the English-only invitation, for non-Muslim friends: /aqilah?en
+const pageUrlEn = `${pageUrl}?en`
+const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
 ---
 
 <Base title={title} description={description}>
   <Fragment slot="head">
+    <!-- ?en (or ?lang=en) → English-only version. Set before paint; CSS hides .v-full / shows .v-en -->
+    <script is:inline>
+      (function () {
+        var q = new URLSearchParams(location.search)
+        if (q.has('en') || q.get('lang') === 'en') {
+          document.documentElement.dataset.v = 'en'
+          document.documentElement.lang = 'en'
+        }
+      })()
+    </script>
     <meta property="og:type" content="website" />
     <meta property="og:url" content={new URL('/aqilah', Astro.site)} />
     <meta property="og:title" content={title} />
@@ -85,6 +99,10 @@ const qrSvg = await QRCode.toString(pageUrl, {
       href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Pinyon+Script&display=swap"
       rel="stylesheet"
     />
+    <link rel="preload" as="image" href="/wedding/aqilah/env-front.webp" />
+    <link rel="preload" as="image" href="/wedding/aqilah/seal.webp" />
+    <link rel="preload" as="image" href="/wedding/aqilah/env-pocket.webp" />
+    <link rel="preload" as="image" href="/wedding/aqilah/env-flap.webp" />
     <link rel="preload" as="image" href="/wedding/aqilah/card-base.webp" />
     <link rel="preload" as="image" href="/wedding/aqilah/peony.webp" />
     <link rel="preload" as="font" type="font/woff2" href="/fonts/kfgqpc-symbols.woff2" crossorigin />
@@ -93,17 +111,54 @@ const qrSvg = await QRCode.toString(pageUrl, {
 
   <!-- ─── Envelope ─────────────────────────────────────────── -->
   <div id="envelope-stage" class="stage" aria-hidden="false">
-    <p class="stage-kicker">Walimatul Urus</p>
+    <p class="stage-kicker"><span class="v-full">Walimatul Urus</span><span class="v-en">Wedding Reception</span></p>
     <h1 class="stage-names">{invite.groom} <span>&amp;</span> {invite.bride}</h1>
 
-    <button id="envelope" class="envelope" type="button" aria-label="Open the invitation">
+    <button id="envelope" class="envelope face-front" type="button" aria-label="Open the invitation">
+      <!-- the front, addressed like a real letter; one tap turns it over to the sealed back -->
+      <span class="env-front" aria-hidden="true">
+        <!-- postage stamp (peony from the card) with a postmark over its corner -->
+        <svg class="env-stamp" viewBox="0 0 64 76" aria-hidden="true">
+          <defs>
+            <mask id="perf">
+              <rect width="64" height="76" fill="#fff" />
+              {Array.from({ length: 11 }, (_, i) => [<circle cx={3 + i * 5.8} cy="0" r="2.2" fill="#000" />, <circle cx={3 + i * 5.8} cy="76" r="2.2" fill="#000" />])}
+              {Array.from({ length: 13 }, (_, i) => [<circle cx="0" cy={3 + i * 5.83} r="2.2" fill="#000" />, <circle cx="64" cy={3 + i * 5.83} r="2.2" fill="#000" />])}
+            </mask>
+            <clipPath id="stamp-art"><rect x="7" y="7" width="50" height="54" /></clipPath>
+          </defs>
+          <g mask="url(#perf)">
+            <rect width="64" height="76" fill="#fbf7ee" />
+            <rect x="7" y="7" width="50" height="54" fill="#f3ead9" />
+            <image href="/wedding/aqilah/peony.webp" x="-2" y="2" width="70" height="80" clip-path="url(#stamp-art)" preserveAspectRatio="xMidYMin slice" />
+            <rect x="7" y="7" width="50" height="54" fill="none" stroke="#5f6b4e" stroke-width="0.8" />
+            <text x="32" y="70.5" text-anchor="middle" font-size="5.2" letter-spacing="0.9" fill="#5f6b4e" font-family="serif">SINGAPURA</text>
+          </g>
+        </svg>
+        <svg class="env-postmark" viewBox="0 0 120 60" aria-hidden="true">
+          <defs><path id="pm-ring" d="M 30 30 m -19 0 a 19 19 0 1 1 38 0 a 19 19 0 1 1 -38 0" /></defs>
+          <g fill="none" stroke="currentColor" stroke-width="1.1">
+            <circle cx="30" cy="30" r="25" />
+            <circle cx="30" cy="30" r="14" />
+            <path d="M 58 22 q 7 -4 14 0 t 14 0 t 14 0 t 14 0" />
+            <path d="M 58 30 q 7 -4 14 0 t 14 0 t 14 0 t 14 0" />
+            <path d="M 58 38 q 7 -4 14 0 t 14 0 t 14 0 t 14 0" />
+          </g>
+          <text font-size="6" letter-spacing="1" fill="currentColor" font-family="serif"><textPath href="#pm-ring">SINGAPORE · 30 MAY 2027 ·</textPath></text>
+          <text x="30" y="33" text-anchor="middle" font-size="8" fill="currentColor" font-family="serif">I&amp;A</text>
+        </svg>
+        <span class="env-address">Ahmad</span>
+      </span>
       <span class="env-back"></span>
-      <span class="env-letter">
-        <img src="/wedding/aqilah/card-base.webp" alt="" width="1500" height="2100" />
+      <!-- clips the card at the envelope's bottom edge, so a long card can sit deep in the pocket -->
+      <span class="env-letter-clip">
+        <span class="env-letter">
+          <img src="/wedding/aqilah/card-base.webp" alt="" width="1500" height="2100" />
+        </span>
       </span>
       <span class="env-pocket"></span>
       <span class="env-flap"></span>
-      <span class="env-seal"><span>I<i>&amp;</i>A</span></span>
+      <span class="env-seal"><img src="/wedding/aqilah/seal.webp" alt="" width="320" height="328" /></span>
     </button>
 
     <p class="stage-hint">tap the envelope to open</p>
@@ -131,16 +186,16 @@ const qrSvg = await QRCode.toString(pageUrl, {
       <img class="frame-sprig right" src="/wedding/aqilah/sprig.webp" alt="" aria-hidden="true" loading="lazy" />
       <img class="frame-sprig left" src="/wedding/aqilah/sprig-bl.webp" alt="" aria-hidden="true" loading="lazy" />
       <section class="block reveal">
-        <p class="bismillah" role="img" aria-label="بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ — In the name of Allah, the Most Gracious, the Most Merciful">&#xE802;</p>
-        <p class="lead">Assalamualaikum Warahmatullahi Wabarakatuh</p>
-        <p class="sub en">May Peace Be Upon You</p>
+        <p class="bismillah v-full" role="img" aria-label="بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ — In the name of Allah, the Most Gracious, the Most Merciful">&#xE802;</p>
+        <p class="lead v-full">Assalamualaikum Warahmatullahi Wabarakatuh</p>
+        <p class="sub en v-full">May Peace Be Upon You</p>
         <p class="hosts"><span class="line">{hostLines(invite.groomParents)[0]} &amp;</span><span class="line">{hostLines(invite.groomParents)[1]}</span></p>
-        <p class="sub">serta | <em>with</em></p>
+        <p class="sub"><span class="v-full">serta | </span><em>with</em></p>
         <p class="hosts"><span class="line">{hostLines(invite.brideParents)[0]} &amp;</span><span class="line">{hostLines(invite.brideParents)[1]}</span></p>
-        <p class="sub">Dengan segala hormatnya, kami mengundang</p>
+        <p class="sub v-full">Dengan segala hormatnya, kami mengundang</p>
         <p class="sub en">With much gratitude, we cordially invite</p>
         <p class="sub guest">Mr / Mrs / Ms</p>
-        <p class="sub">ke Majlis Perkahwinan</p>
+        <p class="sub v-full">ke Majlis Perkahwinan</p>
         <p class="sub en">to the Wedding Reception of</p>
       </section>
 
@@ -154,17 +209,17 @@ const qrSvg = await QRCode.toString(pageUrl, {
 
       <section class="block details">
         <div class="reveal">
-          <h2>Tarikh · Date</h2>
-          <p class="big">{invite.dayLabel}</p>
+          <h2><span class="v-full">Tarikh · </span>Date</h2>
+          <p class="big"><span class="v-full">{invite.dayLabel}</span><span class="v-en">{invite.dayLabel.split(' / ').pop()}</span></p>
           <p class="big">{invite.dateLabel}</p>
-          <p class="sub">{invite.hijri}</p>
+          <p class="sub v-full">{invite.hijri}</p>
         </div>
         <div class="reveal">
-          <h2>Masa · Time</h2>
+          <h2><span class="v-full">Masa · </span>Time</h2>
           <p class="big">{invite.timeLabel}</p>
         </div>
         <div class="reveal">
-          <h2>Tempat · Venue</h2>
+          <h2><span class="v-full">Tempat · </span>Venue</h2>
           <p class="big">{invite.venueName}</p>
           <p class="sub pre">{invite.venueAddress}</p>
         </div>
@@ -178,7 +233,8 @@ const qrSvg = await QRCode.toString(pageUrl, {
         </div>
         <div class="reveal buttons">
           <a class="btn" href={mapsUrl} target="_blank" rel="noopener">Google Maps</a>
-          <a class="btn" href={calendarUrl} target="_blank" rel="noopener">Save the Date</a>
+          <a class="btn v-full" href={calendarUrl} target="_blank" rel="noopener">Save the Date</a>
+          <a class="btn v-en" href={calendarUrlEn} target="_blank" rel="noopener">Save the Date</a>
         </div>
       </section>
 
@@ -195,13 +251,14 @@ const qrSvg = await QRCode.toString(pageUrl, {
       <div class="divider reveal" aria-hidden="true"><span></span>❦<span></span></div>
 
       <section class="block">
-        <h2 class="reveal">Aturcara · Programme</h2>
+        <h2 class="reveal"><span class="v-full">Aturcara · </span>Programme</h2>
         <ol class="programme">
           {invite.programme.map(([time, ms, en]) => (
             <li class="reveal">
               <p class="time">{time}</p>
-              <p class="big">{ms}</p>
-              <p class="sub en">{en}</p>
+              <p class="big v-full">{ms}</p>
+              <p class="sub en v-full">{en}</p>
+              <p class="big v-en">{en}</p>
             </li>
           ))}
         </ol>
@@ -214,16 +271,27 @@ const qrSvg = await QRCode.toString(pageUrl, {
         <form id="rsvp-form">
           <label class="sr-only" for="rsvp-name">Nama · Name</label>
           <input id="rsvp-name" name="name" type="text" autocomplete="name" maxlength="60" placeholder="Nama · Name" required />
-          <button class="btn solid" type="submit">Hantar · Submit</button>
+          <div class="pax">
+            <span class="pax-label" id="pax-label">How many of you?</span>
+            <div class="pax-stepper" role="group" aria-labelledby="pax-label">
+              <button type="button" class="pax-btn" data-step="-1" aria-label="One fewer">−</button>
+              <output id="pax-out" aria-live="polite">Just me</output>
+              <button type="button" class="pax-btn" data-step="1" aria-label="One more">+</button>
+            </div>
+            <input type="hidden" name="plus" id="pax" value="0" />
+            <!--<span class="sub small">Coming as a couple? That's +1</span>-->
+          </div>
+          <button class="btn solid" type="submit">Submit</button>
           <p id="rsvp-error" class="sub small error" role="alert" hidden></p>
         </form>
         <div id="rsvp-done" hidden>
           <p class="big">See you there, <span id="rsvp-who"></span>!</p>
+          <p class="sub small" id="rsvp-pax"></p>
           <button class="btn" type="button" id="ticket-open">View your ticket</button>
         </div>
       </section>
 
-      <section class="block reveal verse">
+      <section class="block reveal verse v-full">
         <p class="ayah" lang="ar" role="img" aria-label="وَمِنۡ ءَايَٰتِهِۦٓ أَنۡ خَلَقَ لَكُم مِّنۡ أَنفُسِكُمۡ أَزۡوَٰجٗا لِّتَسۡكُنُوٓاْ إِلَيۡهَا وَجَعَلَ بَيۡنَكُم مَّوَدَّةٗ وَرَحۡمَةًۚ إِنَّ فِي ذَٰلِكَ لَأٓيَٰتٖ لِّقَوۡمٖ يَتَفَكَّرُونَ">ﮉ ﮊ ﮋ ﮌ ﮍ ﮎ ﮏ ﮐ ﮑ ﮒ ﮓ ﮔ ﮕ ﮖﮗ ﮘ ﮙ ﮚ ﮛ ﮜ ﮝ ﮞ</p>
         <p class="sub en">
           “And among His signs is that He created for you spouses from among yourselves so that you may find
@@ -233,7 +301,7 @@ const qrSvg = await QRCode.toString(pageUrl, {
       </section>
 
       <section class="block reveal">
-        <p class="sub">
+        <p class="sub v-full">
           O Allah, bless this union, grant happiness and barakah to the bride and groom,
           and unite their hearts in sakinah, mawaddah wa rahmah.
         </p>
@@ -251,7 +319,7 @@ const qrSvg = await QRCode.toString(pageUrl, {
           <li>
             <div>
               <p class="big">{name}</p>
-              <p class="sub small">{role}</p>
+              <p class="sub small"><span class="v-full">{role}</span><span class="v-en">{role.split(' | ').pop()}</span></p>
             </div>
             <div class="row">
               <a class="btn sm" href={`tel:+${phone}`}>Call</a>
@@ -272,8 +340,9 @@ const qrSvg = await QRCode.toString(pageUrl, {
     <div id="sheet-share" class="sheet" role="dialog" aria-label="Share" hidden>
       <h2>Share</h2>
       <p class="sub en">Scan to open the invitation</p>
-      <div class="qr" role="img" aria-label={`QR code for ${pageUrl}`} set:html={qrSvg} />
-      <p class="sub small">{pageUrl.replace('https://', '')}</p>
+      <div class="qr v-full" role="img" aria-label={`QR code for ${pageUrl}`} set:html={qrSvg} />
+      <div class="qr v-en" role="img" aria-label={`QR code for ${pageUrlEn}`} set:html={qrSvgEn} />
+      <p class="sub small"><span class="v-full">{pageUrl.replace('https://', '')}</span><span class="v-en">{pageUrlEn.replace('https://', '')}</span></p>
       <div class="buttons">
         <button class="btn" type="button" id="share-native" hidden>Share…</button>
         <button class="btn" type="button" id="share-copy">Copy link</button>
@@ -291,7 +360,7 @@ const qrSvg = await QRCode.toString(pageUrl, {
           <p class="t-tag">{invite.hashtag}</p>
         </div>
         <div class="t-stub">
-          <div class="t-row"><span>Admit One</span><span>No. <span id="ticket-no"></span></span></div>
+          <div class="t-row"><span>Admit <span id="ticket-pax">One</span></span><span>No. <span id="ticket-no"></span></span></div>
           <p class="t-guest" id="ticket-guest"></p>
           <a id="wallet-btn" class="wallet-btn" href="#">
             <!-- Apple's official badge (US/UK RGB), used unmodified per the Add to Apple Wallet guidelines -->
@@ -302,11 +371,19 @@ const qrSvg = await QRCode.toString(pageUrl, {
       <button class="t-done" type="button" id="ticket-done">Done</button>
     </div>
 
-    <div class="dock"><AqilahDock client:load calendarUrl={calendarUrl} /></div>
+    <div class="dock"><AqilahDock client:load calendarUrl={calendarUrl} calendarUrlEn={calendarUrlEn} /></div>
   </main>
 </Base>
 
 <style is:global>
+  /* an invitation, not a document: no scrollbars over the design (it still scrolls),
+     and nothing (flap, flowers, sprigs) can make the page scroll sideways */
+  html { scrollbar-width: none; overflow-x: clip; }
+  html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
+  body { overflow-x: clip; }
+  /* default (bilingual) vs ?en (English only) */
+  html[data-v='en'] .v-full { display: none !important; }
+  html:not([data-v='en']) .v-en { display: none !important; }
   @font-face {
     font-family: 'QPC V1 P406';
     src: url('/fonts/qpc-v1-p406.woff2') format('woff2');
@@ -323,6 +400,7 @@ const qrSvg = await QRCode.toString(pageUrl, {
     --sage: #5f6b4e;
     --sage-soft: #7d8770;
     --gold: #e6d9a6;
+    --gold-deep: #c4a35a; /* the card frame's gold, for thin lines */
     --rose: #e8a5b3;
     --serif: 'Cormorant Garamond', Georgia, serif;
     --script: 'Pinyon Script', cursive;
@@ -347,21 +425,20 @@ const qrSvg = await QRCode.toString(pageUrl, {
   .stage-names { font-family: var(--script); font-size: clamp(2.4rem, 10vw, 3.4rem); font-weight: 400; line-height: 1.1; text-align: center; }
   .stage-names span { font-size: 0.7em; color: var(--rose); }
   .stage-hint { font-style: italic; color: var(--sage-soft); animation: hint 2.4s ease-in-out infinite; }
-  .stage.opening .stage-hint, .stage.opening .stage-kicker, .stage.opening .stage-names {
+  .stage.tapped .stage-hint, .stage.tapped .stage-kicker, .stage.tapped .stage-names {
     opacity: 0; transition: opacity 250ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   /* the pulse animation would otherwise override the fade */
-  .stage.opening .stage-hint { animation: none; }
+  .stage.tapped .stage-hint { animation: none; }
   @keyframes hint { 50% { opacity: 0.45; } }
 
   .envelope {
     --w: min(82vw, 360px);
-    --h: calc(var(--w) * 0.66);
+    --h: calc(var(--w) * 0.6313); /* the envelope photo's proportions, trimmed to its clean edges */
     position: relative; width: var(--w); height: var(--h);
     margin: calc(var(--h) * 0.15) 0 0.5rem;
     perspective: 1200px; cursor: pointer;
     border: 0; padding: 0; background: none;
-    animation: float 4s ease-in-out infinite;
   }
   /* static contact shadow — a filter here would repaint the rotating flap every frame */
   .envelope::before {
@@ -370,53 +447,73 @@ const qrSvg = await QRCode.toString(pageUrl, {
     background: radial-gradient(closest-side, rgb(70 60 40 / 0.22), transparent);
   }
   .envelope:focus-visible { outline: 2px solid var(--sage); outline-offset: 8px; border-radius: 4px; }
-  @keyframes float { 50% { transform: translateY(-6px); } }
-  .stage.opening .envelope { animation: none; }
 
   .envelope > span { position: absolute; display: block; }
-  .env-back { inset: 0; background: #ead7c3; border-radius: 4px; }
+  /* front of the envelope (paper from the photo, no flap) — shown until the tap turns it over */
+  .envelope > .env-front {
+    inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.35rem;
+    padding: 0 12%; text-align: center; color: var(--sage);
+    background: url('/wedding/aqilah/env-front.webp') 0 0 / 100% 100% no-repeat;
+  }
+  /* the guest's name: plain serif in brown ink, so it never competes with the couple's green script */
+  .env-address {
+    display: flex; align-items: baseline; gap: 0.6rem; margin-top: 8%;
+    font-family: var(--serif); font-size: clamp(1.2rem, 5.4vw, 1.5rem); font-weight: 500; letter-spacing: 0.03em;
+    color: #5b4636; line-height: 1.2;
+  }
+  .env-to-label { font-size: 0.6em; font-weight: 600; letter-spacing: 0.25em; text-transform: uppercase; color: #8a7562; }
+  .env-stamp {
+    position: absolute; top: 9%; right: 6%; width: 17%; height: auto;
+    transform: rotate(3deg); filter: drop-shadow(0 1px 1.5px rgb(60 50 30 / 0.25));
+  }
+  .env-postmark {
+    position: absolute; top: 15%; right: 15%; width: 34%; height: auto;
+    color: rgb(95 107 78 / 0.55); transform: rotate(-8deg);
+  }
+  .envelope.face-front > :not(.env-front) { visibility: hidden; }
+  .envelope:not(.face-front) > .env-front { display: none; }
+
+  /* envelope photo, in layers: inside (behind the card) → card → front pocket → flap */
+  .env-back { inset: 0; background: url('/wedding/aqilah/env-inside.webp') 0 0 / 100% 100% no-repeat; }
+  .env-letter-clip { inset: 0; z-index: 1; clip-path: inset(-400% -20% 0 -20%); }
+  /* taller than the envelope: after rising, its bottom still sits below the opening's deepest point */
   .env-letter {
-    left: 6%; right: 6%; top: 5%; height: 90%;
+    position: absolute; left: 6%; right: 6%; top: 5%; height: 127%;
     border-radius: 2px; overflow: hidden; background: var(--paper);
     box-shadow: 0 2px 6px rgb(0 0 0 / 0.08);
     transition: transform 800ms cubic-bezier(0.22, 1, 0.36, 1) 400ms;
     z-index: 1;
   }
   .env-letter img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
-  .env-pocket {
-    inset: 0; z-index: 2; border-radius: 4px;
-    clip-path: polygon(0 0, 50% 52%, 100% 0, 100% 100%, 0 100%);
-    background: #f3e6d6;
-  }
-  .env-pocket::before {
-    content: ''; position: absolute; inset: 0;
-    background: linear-gradient(160deg, transparent 40%, rgb(0 0 0 / 0.05));
-  }
+  .env-pocket { inset: 0; z-index: 2; background: url('/wedding/aqilah/env-pocket.webp') 0 0 / 100% 100% no-repeat; }
+  /* the flap is a full-size layer (only the flap is opaque), hinged on the top edge;
+     two faces so its paper underside shows once it swings open */
   .env-flap {
-    left: 0; right: 0; top: 0; height: 58%; z-index: 3;
-    background: #ecdcc8;
-    clip-path: polygon(0 0, 100% 0, 50% 100%);
-    transform-origin: top center;
+    inset: 0; z-index: 3;
+    transform-origin: top center; transform-style: preserve-3d;
     transition: transform 650ms cubic-bezier(0.65, 0, 0.35, 1), z-index 0s linear 320ms;
   }
+  .env-flap::before, .env-flap::after {
+    content: ''; position: absolute; inset: 0;
+    background: url('/wedding/aqilah/env-flap.webp') 0 0 / 100% 100% no-repeat;
+    -webkit-backface-visibility: hidden; backface-visibility: hidden;
+  }
+  .env-flap::after { background-image: url('/wedding/aqilah/env-flap-back.webp'); transform: rotateX(180deg); }
+  /* the IA wax seal (Canva export, background cut out), centred on the flap's tip */
   .env-seal {
-    z-index: 4; left: 50%; top: 58%;
-    width: 64px; height: 64px; margin: -32px 0 0 -32px;
-    border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #a3b08f, var(--sage) 60%, #4a543c);
-    box-shadow: inset 0 0 0 4px rgb(255 255 255 / 0.12), 0 3px 8px rgb(0 0 0 / 0.25);
-    display: grid; place-items: center;
-    color: #f4efe2; font-family: var(--script); font-size: 1.45rem;
+    z-index: 4; left: 50.2%; top: 62.9%; /* on the flap's rounded tip */
+    width: 84px; margin: -43px 0 0 -42px;
     transition: transform 300ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
   }
-  /* `.envelope > span { display: block }` outranks .env-seal, which knocked out the grid centring */
-  .envelope > .env-seal { display: grid; }
-  .env-seal > span { line-height: 1; padding-top: 0.12em; white-space: nowrap; }
-  .env-seal i { font-size: 0.7em; margin: 0 1px; opacity: 0.8; }
+  .env-seal img {
+    display: block; width: 100%; height: auto;
+    /* static, so this costs nothing while the flap animates */
+    filter: drop-shadow(0 3px 5px rgb(40 50 30 / 0.3));
+  }
 
   .stage.opening .env-seal { transform: scale(1.25); opacity: 0; }
   .stage.opening .env-flap { transform: rotateX(180deg); z-index: 0; }
-  .stage.opening .env-letter { transform: translateY(-70%); }
+  .stage.opening .env-letter { transform: translateY(-50%); }
 
 
   /* ── Card ──────────────────────────────────────────── */
@@ -456,11 +553,12 @@ const qrSvg = await QRCode.toString(pageUrl, {
   .frame-sprig.right { width: 34%; top: 0.5rem; right: calc(-1.25rem - 10%); transform-origin: 80% 10%; }
   .frame-sprig.left { width: 27%; bottom: 1rem; left: calc(-1.25rem - 9%); transform-origin: 20% 90%; animation-delay: -3s; }
   .frame > .block { position: relative; z-index: 1; }
-  .block { margin: 0 0 3rem; }
+  /* one rhythm for page 2: 2.5rem between sections, and the same either side of a divider */
+  .block { margin: 0 0 2.5rem; }
   .block:last-child { margin-bottom: 0; }
   h2 {
     font-size: 0.78rem; font-weight: 600; letter-spacing: 0.32em; text-transform: uppercase;
-    color: var(--sage-soft); margin-bottom: 0.6rem;
+    color: var(--sage-soft); margin-bottom: 1rem;
   }
   .lead { font-size: 1.35rem; font-weight: 500; margin: 1rem 0 0.75rem; }
   .sub { font-size: 1.02rem; line-height: 1.6; color: var(--sage-soft); }
@@ -481,7 +579,7 @@ const qrSvg = await QRCode.toString(pageUrl, {
   .script { font-family: var(--script); font-size: 2.2rem; margin-top: 1.5rem; }
   .hashtag { letter-spacing: 0.18em; font-size: 0.85rem; margin-top: 0.5rem; color: var(--sage-soft); }
 
-  .divider { display: flex; align-items: center; gap: 0.75rem; color: var(--rose); margin: -1rem 0 2.5rem; }
+  .divider { display: flex; align-items: center; gap: 0.75rem; color: var(--rose); margin: 0 0 2.5rem; }
   .divider span { flex: 1; height: 1px; background: var(--gold); }
 
   .details > div { margin-bottom: 1.75rem; }
@@ -498,18 +596,35 @@ const qrSvg = await QRCode.toString(pageUrl, {
   .btn.sm { padding: 0.35rem 0.8rem; font-size: 0.85rem; }
 
   .rsvp form { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
+  /* like the countdown: no box, just a gold line underneath */
   .rsvp input {
-    width: 100%; max-width: 280px; padding: 0.6rem 0.9rem; text-align: center;
-    font: inherit; color: var(--sage); background: #fffdf8;
-    border: 1px solid var(--gold); border-radius: 999px; outline: none;
+    width: 100%; max-width: 280px; padding: 0.5rem 0.25rem; text-align: center;
+    font: inherit; color: var(--sage); background: transparent;
+    border: 0; border-bottom: 1px solid var(--gold-deep); border-radius: 0; outline: none;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
   }
-  .rsvp input:focus-visible { border-color: var(--sage); }
+  .rsvp input:focus-visible { box-shadow: 0 1px 0 var(--gold-deep); }
   .rsvp input::placeholder { color: var(--sage-soft); opacity: 0.7; }
+  .pax { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; margin: 0.25rem 0 0.35rem; }
+  .pax-label { font-size: 0.95rem; }
+  /* no pill: the value sits on a gold underline, matching the name field */
+  .pax-stepper { display: flex; align-items: center; gap: 0.75rem; }
+  .pax-btn {
+    width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer;
+    background: var(--paper-deep); color: var(--sage); font: inherit; font-size: 1.35rem; line-height: 1;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), opacity 140ms ease;
+  }
+  .pax-btn:active { transform: scale(0.9); }
+  .pax-btn:disabled { opacity: 0.35; cursor: default; }
+  .pax-btn:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+  #pax-out { min-width: 6rem; padding: 0.3rem 0; border-bottom: 1px solid var(--gold-deep); text-align: center; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
   .btn.solid { background: var(--sage); color: var(--paper); cursor: pointer; font: inherit; }
   .btn.solid:hover { background: #4f5a40; }
   .btn.solid:disabled { opacity: 0.6; cursor: progress; }
   .error { color: #b5546a; }
-  #rsvp-done .big { margin-bottom: 0.9rem; }
+  #rsvp-done .big { margin-bottom: 0.2rem; }
+  #rsvp-pax { margin-bottom: 1rem; }
   #rsvp-done .btn { font-family: inherit; cursor: pointer; background: none; }
 
   /* ── RSVP ticket ─────────────────────────────────── */
@@ -573,14 +688,30 @@ const qrSvg = await QRCode.toString(pageUrl, {
   .wallet-btn img { display: block; height: 44px; width: auto; }
   .wallet-btn:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .countdown { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
-  .countdown div { border: 1px solid var(--gold); padding: 0.7rem 0 0.5rem; background: #fffdf8; }
-  .countdown b { display: block; font-size: 1.7rem; font-weight: 500; font-variant-numeric: lining-nums tabular-nums; }
-  .countdown span { font-size: 0.72rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--sage-soft); }
+  /* no boxes: four values separated by thin lines in the card frame's gold */
+  .countdown { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .countdown div { padding: 0.15rem 0; }
+  .countdown div + div { border-left: 1px solid var(--gold-deep); }
+  .countdown b { display: block; font-size: 1.7rem; font-weight: 500; color: var(--sage); font-variant-numeric: lining-nums tabular-nums; }
+  .countdown span { font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sage-soft); }
 
   .programme { list-style: none; padding: 0; position: relative; }
-  .programme li { padding: 0.9rem 0; }
-  .programme li + li { border-top: 1px dashed var(--gold); }
+  .programme { margin: 0; }
+  .programme li { padding: 1rem 0; }
+  /* the heading's margin already spaces the first item, and the section margin the last */
+  .programme li:first-child { padding-top: 0; }
+  .programme li:last-child { padding-bottom: 0; }
+  .programme .time { margin-bottom: 0.15rem; }
+  /* no dashed separators: spacing alone groups each time with its item */
+  /* English version: each item loses its Malay line, so tighten the rhythm to the shorter content —
+     items evenly spaced, no extra padding after the last one, same gap either side of the divider */
+  :global(html[data-v='en']) .programme li { padding: 1rem 0; }
+  :global(html[data-v='en']) .programme li:first-child { padding-top: 0.15rem; }
+  :global(html[data-v='en']) .programme li:last-child { padding-bottom: 0; }
+  :global(html[data-v='en']) .programme .time { margin-bottom: 0.2rem; }
+  :global(html[data-v='en']) .block { margin-bottom: 2.5rem; }
+  :global(html[data-v='en']) .divider { margin-top: 0; }
+  :global(html[data-v='en']) h2 { margin-bottom: 1rem; }
   .time { font-size: 0.85rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--rose); font-weight: 600; }
 
   /* scroll reveal */
@@ -640,7 +771,7 @@ const qrSvg = await QRCode.toString(pageUrl, {
   @keyframes fade { from { opacity: 0; } }
 
   @media (prefers-reduced-motion: reduce) {
-    .envelope, .stage-hint { animation: none; }
+    .stage-hint { animation: none; }
     .env-flap, .env-letter, .env-seal, .reveal { transition-duration: 1ms !important; transition-delay: 0ms !important; }
     .petals { display: none; }
     .frame-sprig { animation: none; }
@@ -648,6 +779,18 @@ const qrSvg = await QRCode.toString(pageUrl, {
 </style>
 
 <script>
+  const isEn = document.documentElement.dataset.v === 'en'
+  function heroCardLabel() {
+    const card = document.querySelector('.hero-card')
+    card?.setAttribute('aria-label', card.getAttribute('aria-label')!.replace('Walimatul Urus', 'Wedding Reception'))
+  }
+  if (isEn) {
+    document.title = "Wedding Reception · Irsyad & 'Aqilah"
+    heroCardLabel()
+    const nameInput = document.getElementById('rsvp-name') as HTMLInputElement
+    nameInput.placeholder = 'Your name'
+    document.querySelector('label[for="rsvp-name"]')!.textContent = 'Your name'
+  }
   const stage = document.getElementById('envelope-stage')!
   const envelope = document.getElementById('envelope')!
   const card = document.getElementById('card')!
@@ -692,13 +835,16 @@ const qrSvg = await QRCode.toString(pageUrl, {
     // visible part of the letter, in the flyer's own (unscaled) coordinates
     const toLocalY = (y: number) => Math.max(0, Math.min(Hh, (y - L.top) / s))
     const toLocalX = (x: number) => (x - L.left) / s
-    const vY = (x: number) => E.top + (Math.abs(x - (E.left + E.width / 2)) <= E.width / 2
-      ? (1 - Math.abs(x - (E.left + E.width / 2)) / (E.width / 2)) * 0.52 * E.height : 0)
+    // the pocket's opening (the flap's outline in the envelope photo): 9% deep at the
+    // sides, sloping to a rounded tip 66% of the way down
+    const TIP = 0.664, SIDE = 0.091, SLOPE = 0.624
+    const depth = (u: number) => Math.min(TIP, SIDE + (1 - Math.min(1, u)) * SLOPE)
+    const vY = (x: number) => E.top + depth(Math.abs(x - (E.left + E.width / 2)) / (E.width / 2)) * E.height
     const bottom = toLocalY(L.bottom)
     const edgeY = Math.min(bottom, toLocalY(vY(L.left)))
-    const midY = Math.min(bottom, toLocalY(E.top + 0.52 * E.height))
+    const midY = Math.min(bottom, toLocalY(E.top + TIP * E.height))
     // where the V meets the letter's bottom edge (or the V's tip if it is higher)
-    const half = midY < bottom ? 0 : (1 - (L.bottom - E.top) / (0.52 * E.height)) * (E.width / 2)
+    const half = midY < bottom ? 0 : (1 - ((L.bottom - E.top) / E.height - SIDE) / SLOPE) * (E.width / 2)
     const xl = toLocalX(E.left + E.width / 2 - Math.max(0, half))
     const xr = toLocalX(E.left + E.width / 2 + Math.max(0, half))
     const from = `polygon(0px 0px, ${W}px 0px, ${W}px ${edgeY}px, ${xr}px ${midY}px, ${xl}px ${midY}px, 0px ${edgeY}px)`
@@ -723,10 +869,30 @@ const qrSvg = await QRCode.toString(pageUrl, {
     })
   }
 
+  // One tap: the envelope lifts and turns over (front → sealed back), then opens.
+  // Two quarter-turns with the faces swapped edge-on, so no 3D nesting is needed
+  // (the flap's own 3D hinge only runs after the turn has finished).
+  async function turnOver() {
+    if (reduced) { envelope.classList.remove('face-front'); return }
+    const p = 'perspective(1400px)'
+    await envelope.animate(
+      [{ transform: `${p} rotateY(0deg) scale(1)` }, { transform: `${p} rotateY(90deg) scale(1.05)` }],
+      { duration: 260, easing: 'cubic-bezier(0.55, 0, 1, 0.45)' },
+    ).finished
+    envelope.classList.remove('face-front')
+    await envelope.animate(
+      [{ transform: `${p} rotateY(-90deg) scale(1.05)` }, { transform: `${p} rotateY(0deg) scale(1)` }],
+      { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    ).finished
+    await new Promise((r) => setTimeout(r, 120)) // a beat on the seal before it breaks
+  }
+
   envelope.addEventListener('click', async () => {
-    if (stage.classList.contains('opening')) return
-    stage.classList.add('opening')
+    if (stage.classList.contains('tapped')) return
+    stage.classList.add('tapped')
     window.scrollTo(0, 0)
+    await turnOver()
+    stage.classList.add('opening')
 
     // build the flyer now so its image is decoded before the handoff
     const flyer = document.createElement('div')
@@ -811,7 +977,21 @@ const qrSvg = await QRCode.toString(pageUrl, {
   const errorEl = document.getElementById('rsvp-error')!
   const STORE = 'aqilah-rsvp'
 
-  type Guest = { id: string; name: string }
+  type Guest = { id: string; name: string; pax?: number }
+
+  // "+1" stepper: extra people besides the guest (a couple is +1), 0–9
+  const paxInput = document.getElementById('pax') as HTMLInputElement
+  const paxOut = document.getElementById('pax-out')!
+  const paxBtns = [...document.querySelectorAll<HTMLButtonElement>('.pax-btn')]
+  function setPlus(n: number) {
+    n = Math.min(9, Math.max(0, n))
+    paxInput.value = String(n)
+    paxOut.textContent = n === 0 ? 'Just me' : `+${n}`
+    paxBtns.forEach((b) => (b.disabled = (b.dataset.step === '-1' && n === 0) || (b.dataset.step === '1' && n === 9)))
+  }
+  paxBtns.forEach((b) => b.addEventListener('click', () => setPlus(Number(paxInput.value) + Number(b.dataset.step))))
+  setPlus(0)
+  const WORDS = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
   const overlay = document.getElementById('ticket-overlay')!
   const ticket = document.getElementById('ticket')!
   const doneBtn = document.getElementById('ticket-done')!
@@ -824,8 +1004,11 @@ const qrSvg = await QRCode.toString(pageUrl, {
     done.hidden = false
     document.getElementById('rsvp-who')!.textContent = guest.name
     document.getElementById('ticket-guest')!.textContent = guest.name
+    const pax = guest.pax ?? 1
+    document.getElementById('ticket-pax')!.textContent = WORDS[pax - 1] ?? String(pax)
+    document.getElementById('rsvp-pax')!.textContent = pax === 1 ? 'Just you' : `You +${pax - 1} · ${pax} in total`
     document.getElementById('ticket-no')!.textContent = guest.id.slice(0, 6).toUpperCase()
-    ;(document.getElementById('wallet-btn') as HTMLAnchorElement).href = `/api/aqilah/pass/${guest.id}.pkpass`
+    ;(document.getElementById('wallet-btn') as HTMLAnchorElement).href = `/api/aqilah/pass/${guest.id}.pkpass${isEn ? '?lang=en' : ''}`
   }
 
   // The ticket arrives small and sideways, then turns upright as it grows —
@@ -885,7 +1068,8 @@ const qrSvg = await QRCode.toString(pageUrl, {
       const res = await fetch('/api/aqilah/rsvp', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name }),
+        // the API stores the party's total size; the form asks for the "+N"
+        body: JSON.stringify({ name, pax: Number(paxInput.value) + 1 }),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const guest = await res.json()
@@ -893,7 +1077,7 @@ const qrSvg = await QRCode.toString(pageUrl, {
       showDone(guest)
       openTicket()
     } catch {
-      errorEl.textContent = 'Maaf, cuba lagi · Sorry, please try again'
+      errorEl.textContent = isEn ? 'Sorry, please try again' : 'Maaf, cuba lagi · Sorry, please try again'
       errorEl.hidden = false
     } finally {
       button.disabled = false
@@ -914,13 +1098,13 @@ const qrSvg = await QRCode.toString(pageUrl, {
   window.addEventListener('dock:close', closeSheet)
 
   // share sheet
-  const shareUrl = location.origin + location.pathname
+  const shareUrl = location.origin + location.pathname + (isEn ? '?en' : '')
   const shareNative = document.getElementById('share-native')!
   const shareCopy = document.getElementById('share-copy')!
   if (navigator.share) {
     shareNative.hidden = false
     shareNative.addEventListener('click', () => {
-      navigator.share({ title: document.title, text: "You're invited to Irsyad & 'Aqilah's walimah", url: shareUrl }).catch(() => {})
+      navigator.share({ title: document.title, text: isEn ? "You're invited to Irsyad & 'Aqilah's wedding reception" : "You're invited to Irsyad & 'Aqilah's walimah", url: shareUrl }).catch(() => {})
     })
   }
   shareCopy.addEventListener('click', async () => {

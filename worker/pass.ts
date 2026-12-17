@@ -23,7 +23,7 @@ export interface PassEnv {
   WWDR_CERT_PEM: string // Apple WWDR G4 intermediate
 }
 
-export type Guest = { id: string; name: string }
+export type Guest = { id: string; name: string; pax?: number }
 
 // wrangler's Data rule imports these as ArrayBuffers (Astro's *.png typing
 // says ImageMetadata, which only applies to the site build)
@@ -37,15 +37,17 @@ const images = {
   'strip@2x.png': strip2x,
 } as unknown as Record<string, ArrayBuffer>
 
-function passJson(env: PassEnv, guest: Guest) {
+function passJson(env: PassEnv, guest: Guest, en: boolean) {
+  // the ?en invitation (non-Muslim friends) calls it a wedding reception
+  const event = en ? 'Wedding Reception' : 'Walimatul Urus'
   return {
     formatVersion: 1,
     passTypeIdentifier: env.PASS_TYPE_ID,
     teamIdentifier: env.APPLE_TEAM_ID,
     serialNumber: guest.id,
     organizationName: "Irsyad & 'Aqilah",
-    description: "Walimatul Urus · Irsyad & 'Aqilah",
-    logoText: 'Walimatul Urus',
+    description: `${event} · Irsyad & 'Aqilah`,
+    logoText: event,
     foregroundColor: 'rgb(95, 107, 78)',
     labelColor: 'rgb(125, 135, 112)',
     backgroundColor: 'rgb(250, 246, 238)',
@@ -53,7 +55,7 @@ function passJson(env: PassEnv, guest: Guest) {
     relevantDate: '2027-05-30T11:00:00+08:00',
     expirationDate: '2027-05-31T00:00:00+08:00',
     locations: [
-      { latitude: 1.31503, longitude: 103.89286, relevantText: "Irsyad & 'Aqilah's walimah is here 🌸" },
+      { latitude: 1.31503, longitude: 103.89286, relevantText: `Irsyad & 'Aqilah's ${en ? 'wedding reception' : 'walimah'} is here 🌸` },
     ],
     barcodes: [
       { format: 'PKBarcodeFormatQR', message: guest.id, messageEncoding: 'iso-8859-1', altText: guest.id.slice(0, 8) },
@@ -64,7 +66,10 @@ function passJson(env: PassEnv, guest: Guest) {
         { key: 'date', label: 'DATE', value: 'Sun, 30 May 2027' },
         { key: 'time', label: 'TIME', value: '11.00AM – 4.00PM', textAlignment: 'PKTextAlignmentRight' },
       ],
-      auxiliaryFields: [{ key: 'venue', label: 'VENUE', value: 'The Iris @ City Plaza' }],
+      auxiliaryFields: [
+        { key: 'venue', label: 'VENUE', value: 'The Iris @ City Plaza' },
+        { key: 'pax', label: 'ADMITS', value: String(guest.pax ?? 1), textAlignment: 'PKTextAlignmentRight' },
+      ],
       backFields: [
         { key: 'address', label: 'Address', value: '810 Geylang Rd, #04-28/37\nSingapore 409286' },
         { key: 'hijri', label: 'Hijri', value: '23 Zulhijjah 1448H' },
@@ -119,10 +124,10 @@ function sign(env: PassEnv, manifest: Uint8Array) {
   return fromBinary(forge.asn1.toDer(p7.toAsn1()).getBytes())
 }
 
-export function buildPass(env: PassEnv, guest: Guest): Uint8Array {
+export function buildPass(env: PassEnv, guest: Guest, en = false): Uint8Array {
   const enc = new TextEncoder()
   const files: Record<string, Uint8Array> = {
-    'pass.json': enc.encode(JSON.stringify(passJson(env, guest))),
+    'pass.json': enc.encode(JSON.stringify(passJson(env, guest, en))),
   }
   for (const [name, buf] of Object.entries(images)) files[name] = new Uint8Array(buf)
 

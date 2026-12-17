@@ -95,7 +95,7 @@ export default {
 
     // ── /aqilah RSVP + Apple Wallet pass ──
     if (url.pathname === '/api/aqilah/rsvp' && request.method === 'POST') {
-      let body: { name?: string }
+      let body: { name?: string; pax?: unknown }
       try {
         body = await request.json()
       } catch {
@@ -103,7 +103,9 @@ export default {
       }
       const name = (body.name ?? '').toString().trim().slice(0, 60)
       if (!name) return json({ error: 'name required' }, 400)
-      const guest = { id: crypto.randomUUID(), name, createdAt: Date.now() }
+      // the party's total size: the guest plus their "+N" (a couple is 2)
+      const pax = Math.min(10, Math.max(1, Math.round(Number(body.pax) || 1)))
+      const guest = { id: crypto.randomUUID(), name, pax, createdAt: Date.now() }
       await env.ATTIRE_KV.put(`aqilah-rsvp:${guest.id}`, JSON.stringify(guest))
       return json(guest, 201)
     }
@@ -112,9 +114,9 @@ export default {
     if (passMatch && request.method === 'GET') {
       const raw = await env.ATTIRE_KV.get(`aqilah-rsvp:${passMatch[1]}`)
       if (!raw) return json({ error: 'rsvp not found' }, 404)
-      const guest = JSON.parse(raw) as { id: string; name: string }
+      const guest = JSON.parse(raw) as { id: string; name: string; pax?: number }
       try {
-        const pkpass = buildPass(env, guest)
+        const pkpass = buildPass(env, guest, url.searchParams.get('lang') === 'en')
         return new Response(pkpass as unknown as BodyInit, {
           headers: {
             'content-type': 'application/vnd.apple.pkpass',

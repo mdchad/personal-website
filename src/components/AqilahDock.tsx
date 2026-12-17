@@ -24,7 +24,7 @@ const TABS = [
 
 const SHEETS: Record<string, string> = { contact: 'sheet-contact', location: 'sheet-location', share: 'sheet-share' }
 
-export default function AqilahDock({ calendarUrl }: { calendarUrl: string }) {
+export default function AqilahDock({ calendarUrl, calendarUrlEn }: { calendarUrl: string; calendarUrlEn: string }) {
   const [value, setValue] = useState('home')
 
   useEffect(() => {
@@ -37,7 +37,9 @@ export default function AqilahDock({ calendarUrl }: { calendarUrl: string }) {
     if (next === 'calendar') {
       // an action, not a place: let the lens visit, open the link, then glide back
       setValue(next)
-      window.open(calendarUrl, '_blank', 'noopener')
+      // ?en version: the event is called "Wedding Reception" instead of "Walimatul Urus"
+      const en = document.documentElement.dataset.v === 'en'
+      window.open(en ? calendarUrlEn : calendarUrl, '_blank', 'noopener')
       window.dispatchEvent(new Event('dock:close'))
       setTimeout(() => setValue('home'), 500)
       return
