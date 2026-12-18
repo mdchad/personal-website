@@ -136,7 +136,13 @@ for (const [code, g] of todo) {
   const file = join(tmp, `${code}.jpg`)
   writeFileSync(file, jpg)
   // one put per file: `kv bulk put` stores base64 values as text and corrupts them
-  if (!out) wrangler('kv', 'key', 'put', `aqilah-og:${code}`, '--path', file, '--metadata', JSON.stringify({ name: g.name }))
+  if (!out) {
+    wrangler('kv', 'key', 'put', `aqilah-og:${code}`, '--path', file, '--metadata', JSON.stringify({ name: g.name }))
+    // the page links to /aqilah/og/<code>.jpg?v=<version>: only once the image exists (so a
+    // personal URL never serves the general card), and a redraw gets a URL apps haven't cached
+    const version = new Bun.CryptoHasher('sha1').update(jpg).digest('hex').slice(0, 8)
+    wrangler('kv', 'key', 'put', `aqilah-og-v:${code}`, version)
+  }
   console.log(`${code}  ${g.name}  (${Math.round(jpg.length / 1024)} KB)`)
 }
 if (out) console.log(`\nWrote ${todo.length} previews to ${out} (not uploaded).`)

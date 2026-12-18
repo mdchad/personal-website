@@ -92,7 +92,9 @@ async function personalisePreview(request: Request, url: URL, env: Env, ctx: Exe
       : `Jemputan buat ${guest.name} · Walimatul Urus ${couple}`
     : `${en ? 'Wedding Reception' : 'Walimatul Urus'} · ${couple}`
   const origin = `https://${url.host}` // previews need absolute https links
-  const image = guest ? `${origin}/aqilah/og/${code}.jpg` : null
+  // the guest's own image once generate.ts has made it; until then the general one
+  const version = guest ? await env.ATTIRE_KV.get(`aqilah-og-v:${code}`) : null
+  const image = version ? `${origin}/aqilah/og/${code}.jpg?v=${version}` : null
   // og:url is how WhatsApp groups previews: give each link its own, or they all share one
   const pageUrl = origin + url.pathname + url.search
 
