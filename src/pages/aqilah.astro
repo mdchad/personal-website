@@ -2,7 +2,6 @@
 import Base from '../layouts/Base.astro'
 import '../styles/global.css'
 import AqilahDock from '../components/AqilahDock'
-import QRCode from 'qrcode'
 
 // ─── Invitation details ─────────────────────────────────────────────
 const invite = {
@@ -49,7 +48,6 @@ const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComp
 const title = `Walimatul Urus · ${invite.groom} & ${invite.bride}`
 const description = `${invite.groom} & ${invite.bride} — 30 May 2027 · ${invite.hashtag}`
 const ogImage = new URL('/wedding/aqilah/og.jpg', Astro.site)
-const pageUrl = new URL('/aqilah', Astro.site).href
 
 // Flower layers, positioned in % of the 1200×1680 card. Origin is the corner each one grows from.
 const blooms = [
@@ -63,12 +61,6 @@ const blooms = [
 const hostLines = (s: string) => s.split(' & ')
 // "Given Bin/Binte Father" → given name, then the bin/binte line below
 const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
-// QR rendered at build time as inline SVG, in the card's sage on transparent
-const qrOpts = { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#5f6b4eff', light: '#00000000' } } as const
-const qrSvg = await QRCode.toString(pageUrl, qrOpts)
-// the English-only invitation, for non-Muslim friends: /aqilah?en
-const pageUrlEn = `${pageUrl}?en`
-const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
 ---
 
 <Base title={title} description={description}>
@@ -382,18 +374,6 @@ const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
         <p id="wish-error" class="sub small error" role="alert" hidden></p>
       </form>
     </div>
-    <div id="sheet-share" class="sheet" role="dialog" aria-label="Share" hidden>
-      <h2>Share</h2>
-      <p class="sub en">Scan to open the invitation</p>
-      <div class="qr v-full" role="img" aria-label={`QR code for ${pageUrl}`} set:html={qrSvg} />
-      <div class="qr v-en" role="img" aria-label={`QR code for ${pageUrlEn}`} set:html={qrSvgEn} />
-      <p class="sub small"><span class="v-full">{pageUrl.replace('https://', '')}</span><span class="v-en">{pageUrlEn.replace('https://', '')}</span></p>
-      <div class="buttons">
-        <button class="btn" type="button" id="share-native" hidden>Share…</button>
-        <button class="btn" type="button" id="share-copy">Copy link</button>
-      </div>
-    </div>
-
     <!-- RSVP ticket -->
     <div id="ticket-overlay" class="ticket-overlay" role="dialog" aria-modal="true" aria-labelledby="ticket-title" hidden>
       <div class="ticket" id="ticket">
@@ -928,7 +908,10 @@ const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
   .dock :global(.glass-pane > .glass > .glass__rim) {
     box-shadow: 0 6px 16px rgb(40 35 20 / 0.12), 0 1px 3px rgb(40 35 20 / 0.08) !important;
   }
-  .sheet-backdrop { position: fixed; inset: 0; z-index: 25; background: rgb(40 35 25 / 0.35); animation: fade 250ms ease; }
+  /* iOS Safari lets the page run on behind its floating address bar, but fixed elements stop
+     at the bar's top edge. The backdrop and the sheet's paper reach past the bottom so the
+     page doesn't show through underneath the bar. */
+  .sheet-backdrop { position: fixed; inset: 0 0 -50vh; z-index: 25; background: rgb(40 35 25 / 0.35); animation: fade 250ms ease; }
   .sheet {
     position: fixed; left: 50%; bottom: 0; z-index: 30;
     width: 100%; max-width: 480px; transform: translateX(-50%);
@@ -936,17 +919,16 @@ const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
     padding: 1.5rem 1.5rem calc(6.5rem + env(safe-area-inset-bottom)); text-align: center;
     animation: up 350ms cubic-bezier(0.22, 1, 0.36, 1);
   }
+  .sheet::after {
+    content: ''; position: absolute; left: 0; right: 0; top: calc(100% - 1px); height: 50vh;
+    background: var(--paper); pointer-events: none;
+  }
   .sheet ul { list-style: none; padding: 0; text-align: left; }
   .sheet li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.75rem 0; }
   .sheet li + li { border-top: 1px dashed var(--gold); }
   .sheet .row { display: flex; gap: 0.4rem; flex-shrink: 0; }
   .sheet .buttons { margin-top: 1rem; }
   .sheet[hidden], .sheet-backdrop[hidden] { display: none; }
-  .qr {
-    width: min(56vw, 200px); aspect-ratio: 1; margin: 1rem auto 0.5rem;
-    padding: 14px; background: #fff; border-radius: 16px; border: 1px solid var(--gold);
-  }
-  .qr :global(svg) { display: block; width: 100%; height: 100%; }
   .sheet button.btn { font-family: inherit; cursor: pointer; }
   .sheet button.btn:not(.solid):not(:hover) { background: none; }
   @keyframes up { from { transform: translate(-50%, 100%); } }
@@ -1491,25 +1473,6 @@ const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
   // the React tab bar asks for sheets through these events
   window.addEventListener('dock:close', closeSheet)
 
-  // share sheet
-  const shareUrl = location.origin + location.pathname + (isEn ? '?en' : '')
-  const shareNative = document.getElementById('share-native')!
-  const shareCopy = document.getElementById('share-copy')!
-  if (navigator.share) {
-    shareNative.hidden = false
-    shareNative.addEventListener('click', () => {
-      navigator.share({ title: document.title, text: isEn ? "You're invited to Irsyad & 'Aqilah's wedding reception" : "You're invited to Irsyad & 'Aqilah's walimah", url: shareUrl }).catch(() => {})
-    })
-  }
-  shareCopy.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl)
-      shareCopy.textContent = 'Copied ✓'
-    } catch {
-      shareCopy.textContent = shareUrl
-    }
-    setTimeout(() => (shareCopy.textContent = 'Copy link'), 2000)
-  })
   window.addEventListener('dock:open', (e) => {
     const sheet = document.getElementById((e as CustomEvent<string>).detail)!
     if (openSheet === sheet) return
