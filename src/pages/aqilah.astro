@@ -893,9 +893,16 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
 
   /* dock + sheets */
   /* floating liquid-glass tab bar (LiquiKit, see components/AqilahDock.tsx) */
+  /* Full width and flush with the bottom edge, the bar centred inside. iOS Safari 26 decides
+     what to paint behind its floating address bar from the fixed element at the bottom edge:
+     a narrow floating bar there meant nothing was extended, so the page showed through under
+     an open sheet. While a sheet is open this strip turns the sheet's paper colour, which
+     Safari then carries on behind the address bar. */
   .dock {
-    position: fixed; left: 50%; z-index: 35; transform: translateX(-50%);
-    bottom: calc(12px + env(safe-area-inset-bottom));
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 35;
+    display: flex; justify-content: center;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    pointer-events: none;
     --glass-accent: var(--sage);
     /* LiquiKit's font shorthand needs a real family here */
     --font-sans: 'Cormorant Garamond', Georgia, serif;
@@ -903,25 +910,21 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
   /* LiquiKit draws the bar inside a box with a 24px bleed; its default shadow
      (8px drop + 24px blur) reaches 32px down, so Safari cut it off in a straight
      line. Keep the shadow inside the bleed (6 + 16 = 22px). Inline style → !important. */
-  /* six tabs: tighter spacing between them (label size unchanged) so the bar keeps its margins */
-  .dock :global(.glass-ui-tabbar__row .glass-segmented__option) { padding: 0 9px; }
+  .dock > :global(*) { pointer-events: auto; }
+  :global(body.sheet-open) .dock { background: var(--paper); }
+  /* four tabs: roomier spacing, and more paper at the bar's two ends */
+  .dock :global(.glass-ui-tabbar__row .glass-segmented__option) { padding: 0 12px; }
+  .dock :global(.glass-ui-tabbar__inner) { padding: 4px 10px; }
   .dock :global(.glass-pane > .glass > .glass__rim) {
     box-shadow: 0 6px 16px rgb(40 35 20 / 0.12), 0 1px 3px rgb(40 35 20 / 0.08) !important;
   }
-  /* iOS Safari lets the page run on behind its floating address bar, but fixed elements stop
-     at the bar's top edge. The backdrop and the sheet's paper reach past the bottom so the
-     page doesn't show through underneath the bar. */
-  .sheet-backdrop { position: fixed; inset: 0 0 -50vh; z-index: 25; background: rgb(40 35 25 / 0.35); animation: fade 250ms ease; }
+  .sheet-backdrop { position: fixed; inset: 0; z-index: 25; background: rgb(40 35 25 / 0.35); animation: fade 250ms ease; }
   .sheet {
     position: fixed; left: 50%; bottom: 0; z-index: 30;
     width: 100%; max-width: 480px; transform: translateX(-50%);
     background: var(--paper); border-radius: 16px 16px 0 0;
     padding: 1.5rem 1.5rem calc(6.5rem + env(safe-area-inset-bottom)); text-align: center;
     animation: up 350ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .sheet::after {
-    content: ''; position: absolute; left: 0; right: 0; top: calc(100% - 1px); height: 50vh;
-    background: var(--paper); pointer-events: none;
   }
   .sheet ul { list-style: none; padding: 0; text-align: left; }
   .sheet li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.75rem 0; }
@@ -1467,6 +1470,7 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
     if (!openSheet) return
     openSheet.setAttribute('hidden', '')
     backdrop.setAttribute('hidden', '')
+    document.body.classList.remove('sheet-open')
     openSheet = null
     window.dispatchEvent(new Event('sheet:closed'))
   }
@@ -1479,6 +1483,7 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
     openSheet?.setAttribute('hidden', '')
     sheet.removeAttribute('hidden')
     backdrop.removeAttribute('hidden')
+    document.body.classList.add('sheet-open')
     openSheet = sheet
   })
   backdrop.addEventListener('click', closeSheet)
