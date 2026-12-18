@@ -12,6 +12,8 @@ directory = "./dist/"
 binding = "ASSETS"
 html_handling = "drop-trailing-slash"
 not_found_handling = "404-page"
+# /aqilah goes through the Worker so link previews get per-guest / English titles
+run_worker_first = ["/aqilah"]
 
 [[kv_namespaces]]
 binding = "ATTIRE_KV"

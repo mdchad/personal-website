@@ -55,6 +55,39 @@ Afterwards nothing needs deploying. The Worker keeps a copy of the whole list
 in KV (`aqilah-guests`), refreshes it every 5 minutes, and refreshes straight
 away when it sees an unknown code, so new links work immediately.
 
+**Then make their link previews** (the card with an envelope addressed to the
+guest, shown when the link is pasted into WhatsApp):
+
+```
+bun scripts/aqilah-og/generate.ts
+```
+
+It draws an image for every guest who doesn't have one yet, or whose name
+("Address as", else Name) changed, and uploads it to KV as `aqilah-og:<code>`.
+The Worker serves it at `/aqilah/og/<code>.jpg`. No deploy needed. Until a
+guest's image exists, their link shows the general preview image.
+
+Do this **before** sending the links: WhatsApp keeps the first preview it
+fetches for a link, so a name fixed after sending needs a new code to show.
+
+## Link preview titles
+
+Set by the Worker (`personalisePreview` in `worker/index.ts`), not the page,
+because WhatsApp reads them without running the page's scripts:
+
+| Link | Title |
+|---|---|
+| `/aqilah` | Walimatul Urus · Irsyad & 'Aqilah |
+| `/aqilah?en` | Wedding Reception · Irsyad & 'Aqilah |
+| `?g=<code>`, ms guest | Jemputan buat <name> · Walimatul Urus Irsyad & 'Aqilah |
+| `?en&g=<code>` or en guest | <name>, you're invited · Wedding Reception of Irsyad & 'Aqilah |
+
+Fetching a link for its preview doesn't stamp **Opened**; only the page's
+own name lookup does.
+
+The preview design is `scripts/aqilah-og/base.html` → `base.png`. Try any name
+without uploading: `bun scripts/aqilah-og/generate.ts --try "Encik Ahmad & Family" --out <dir>`.
+
 ## Testing a link without spoiling "Opened"
 
 Opening a guest's link stamps **Opened** in the sheet and sets a KV marker

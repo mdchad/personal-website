@@ -7,11 +7,19 @@ import { fetchAllGuests, GUEST_CODE, lookupGuest, postToSheet, sheetConfigured, 
 
 interface KVNamespace {
   get(key: string): Promise<string | null>
+  get(key: string, type: 'arrayBuffer'): Promise<ArrayBuffer | null>
   put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>
 }
 
 interface ExecutionContext {
   waitUntil(promise: Promise<unknown>): void
+}
+
+// the Workers runtime's streaming HTML editor (only the parts used here)
+type HtmlElement = { setAttribute(name: string, value: string): void; setInnerContent(content: string): void }
+declare class HTMLRewriter {
+  on(selector: string, handlers: { element(el: HtmlElement): void }): HTMLRewriter
+  transform(response: Response): Response
 }
 
 interface Env extends PassEnv, SheetEnv {
@@ -35,6 +43,72 @@ const json = (data: unknown, status = 200) =>
     status,
     headers: { 'content-type': 'application/json' },
   })
+
+// The whole guest list is kept in KV, so a guest's first visit is answered
+// instantly instead of waiting seconds for Apps Script to wake up.
+// Stale copies are served immediately and refreshed in the background.
+async function findGuest(env: Env, ctx: ExecutionContext, code: string): Promise<SheetGuest | null> {
+  const LIST = 'aqilah-guests'
+  type List = { at: number; guests: Record<string, SheetGuest> }
+  const refresh = async (): Promise<List | null> => {
+    const guests = await fetchAllGuests(env)
+    if (!guests) return null // script not updated yet: fall back to one-by-one lookups
+    const list = { at: Date.now(), guests }
+    await env.ATTIRE_KV.put(LIST, JSON.stringify(list))
+    return list
+  }
+  let list = JSON.parse((await env.ATTIRE_KV.get(LIST)) ?? 'null') as List | null
+  const age = list ? Date.now() - list.at : Infinity
+  // no copy yet, or an unknown code and the copy isn't brand new (a guest was just added)
+  if (!list || (!list.guests[code] && age > 30_000)) list = (await refresh()) ?? list
+  else if (age > 5 * 60_000) ctx.waitUntil(refresh().catch((err) => console.error('guest list refresh failed', err)))
+  if (list) return list.guests[code] ?? null
+  return lookupGuest(env, code)
+}
+
+// Link previews (WhatsApp etc.) read the page's meta tags without running its
+// scripts, so the title and image for ?en and personal ?g= links are set here.
+async function personalisePreview(request: Request, url: URL, env: Env, ctx: ExecutionContext) {
+  const page = await env.ASSETS.fetch(request)
+  const q = url.searchParams
+  const code = (q.get('g') ?? '').toLowerCase()
+  let en = q.has('en') || q.get('lang') === 'en'
+  if (!page.ok || (!en && !code)) return page
+
+  let guest: SheetGuest | null = null
+  if (GUEST_CODE.test(code) && sheetConfigured(env)) {
+    try {
+      guest = await findGuest(env, ctx, code)
+    } catch (err) {
+      console.error('preview guest lookup failed', err)
+    }
+  }
+  if (guest?.version === 'en') en = true
+
+  const couple = "Irsyad & 'Aqilah"
+  const title = guest
+    ? en
+      ? `${guest.name}, you're invited · Wedding Reception of ${couple}`
+      : `Jemputan buat ${guest.name} · Walimatul Urus ${couple}`
+    : `${en ? 'Wedding Reception' : 'Walimatul Urus'} · ${couple}`
+  const origin = `https://${url.host}` // previews need absolute https links
+  const image = guest ? `${origin}/aqilah/og/${code}.jpg` : null
+  // og:url is how WhatsApp groups previews: give each link its own, or they all share one
+  const pageUrl = origin + url.pathname + url.search
+
+  const attr = (selector: string, name: string, value: string) => ({ selector, handler: { element: (el: HtmlElement) => el.setAttribute(name, value) } })
+  const edits = [
+    { selector: 'title', handler: { element: (el: HtmlElement) => el.setInnerContent(title) } },
+    attr('meta[property="og:title"]', 'content', title),
+    attr('meta[property="og:url"]', 'content', pageUrl),
+    ...(image ? [attr('meta[property="og:image"]', 'content', image), attr('meta[name="twitter:image"]', 'content', image)] : []),
+  ]
+  const rewriter = edits.reduce((r, e) => r.on(e.selector, e.handler), new HTMLRewriter())
+  const res = rewriter.transform(page)
+  const headers = new Headers(res.headers)
+  headers.delete('etag') // the body differs per link now
+  return new Response(res.body, { status: res.status, headers })
+}
 
 async function readAll(env: Env): Promise<SavedAttire[]> {
   const raw = await env.ATTIRE_KV.get(KEY)
@@ -146,27 +220,9 @@ export default {
     if (guestMatch && request.method === 'GET') {
       if (!sheetConfigured(env)) return json({ error: 'guest list not connected' }, 503)
       const code = guestMatch[1]
-      // The whole guest list is kept in KV, so a guest's first visit is answered
-      // instantly instead of waiting seconds for Apps Script to wake up.
-      // Stale copies are served immediately and refreshed in the background.
-      const LIST = 'aqilah-guests'
-      type List = { at: number; guests: Record<string, SheetGuest> }
-      const refresh = async (): Promise<List | null> => {
-        const guests = await fetchAllGuests(env)
-        if (!guests) return null // script not updated yet: fall back to one-by-one lookups
-        const list = { at: Date.now(), guests }
-        await env.ATTIRE_KV.put(LIST, JSON.stringify(list))
-        return list
-      }
-      let found: SheetGuest | null | undefined
+      let found: SheetGuest | null
       try {
-        let list = JSON.parse((await env.ATTIRE_KV.get(LIST)) ?? 'null') as List | null
-        const age = list ? Date.now() - list.at : Infinity
-        // no copy yet, or an unknown code and the copy isn't brand new (a guest was just added)
-        if (!list || (!list.guests[code] && age > 30_000)) list = (await refresh()) ?? list
-        else if (age > 5 * 60_000) ctx.waitUntil(refresh().catch((err) => console.error('guest list refresh failed', err)))
-        if (list) found = list.guests[code] ?? null
-        else found = await lookupGuest(env, code)
+        found = await findGuest(env, ctx, code)
       } catch (err) {
         console.error('guest lookup failed', err)
         return json({ error: 'lookup failed' }, 502)
@@ -181,6 +237,18 @@ export default {
       }
       return new Response(JSON.stringify(found), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
     }
+
+    // a guest's link preview image (made by scripts/aqilah-og/generate.ts)
+    const ogMatch = url.pathname.match(/^\/aqilah\/og\/([a-z0-9]{4,12})\.jpg$/)
+    if (ogMatch && request.method === 'GET') {
+      const jpg = await env.ATTIRE_KV.get(`aqilah-og:${ogMatch[1]}`, 'arrayBuffer')
+      if (jpg) return new Response(jpg, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=3600' } })
+      // not drawn yet: the general preview, cached briefly so the personal one takes over soon
+      const general = await env.ASSETS.fetch(new Request(new URL('/wedding/aqilah/og.jpg', url)))
+      return new Response(general.body, { status: general.status, headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=300' } })
+    }
+
+    if (url.pathname === '/aqilah' && request.method === 'GET') return personalisePreview(request, url, env, ctx)
 
     const passMatch = url.pathname.match(/^\/api\/aqilah\/pass\/([0-9a-f-]{36})(?:\.pkpass)?$/)
     if (passMatch && request.method === 'GET') {
