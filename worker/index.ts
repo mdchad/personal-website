@@ -103,6 +103,8 @@ async function personalisePreview(request: Request, url: URL, env: Env, ctx: Exe
     { selector: 'title', handler: { element: (el: HtmlElement) => el.setInnerContent(title) } },
     attr('meta[property="og:title"]', 'content', title),
     attr('meta[property="og:url"]', 'content', pageUrl),
+    // Telegram follows the canonical link and previews that page instead, so it must match too
+    attr('link[rel="canonical"]', 'href', pageUrl),
     ...(image ? [attr('meta[property="og:image"]', 'content', image), attr('meta[name="twitter:image"]', 'content', image)] : []),
   ]
   const rewriter = edits.reduce((r, e) => r.on(e.selector, e.handler), new HTMLRewriter())
