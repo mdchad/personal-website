@@ -2,13 +2,20 @@
 // Everything except /api/* is served from the prebuilt ./dist assets.
 
 import { buildPass, type PassEnv } from './pass'
+import { listWishes, postWish, type D1Database } from './wishes'
+import { fetchAllGuests, GUEST_CODE, lookupGuest, postToSheet, sheetConfigured, type SheetEnv, type SheetGuest } from './sheet'
 
 interface KVNamespace {
   get(key: string): Promise<string | null>
-  put(key: string, value: string): Promise<void>
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>
 }
 
-interface Env extends PassEnv {
+interface ExecutionContext {
+  waitUntil(promise: Promise<unknown>): void
+}
+
+interface Env extends PassEnv, SheetEnv {
+  AQILAH_DB: D1Database
   ATTIRE_KV: KVNamespace
   ASSETS: { fetch(request: Request): Promise<Response> }
 }
@@ -41,7 +48,7 @@ async function readAll(env: Env): Promise<SavedAttire[]> {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url)
 
     if (url.pathname === '/api/attires') {
@@ -95,7 +102,7 @@ export default {
 
     // ── /aqilah RSVP + Apple Wallet pass ──
     if (url.pathname === '/api/aqilah/rsvp' && request.method === 'POST') {
-      let body: { name?: string; pax?: unknown }
+      let body: { name?: string; pax?: unknown; code?: unknown; lang?: unknown }
       try {
         body = await request.json()
       } catch {
@@ -107,7 +114,72 @@ export default {
       const pax = Math.min(10, Math.max(1, Math.round(Number(body.pax) || 1)))
       const guest = { id: crypto.randomUUID(), name, pax, createdAt: Date.now() }
       await env.ATTIRE_KV.put(`aqilah-rsvp:${guest.id}`, JSON.stringify(guest))
+      // copy it into the RSVPs tab of the guest sheet, without making the guest wait
+      if (sheetConfigured(env)) {
+        const code = String(body.code ?? '').toLowerCase()
+        ctx.waitUntil(
+          postToSheet(env, {
+            action: 'rsvp',
+            code: GUEST_CODE.test(code) ? code : '',
+            name,
+            plus: pax - 1,
+            total: pax,
+            version: body.lang === 'en' ? 'en' : 'ms',
+            id: guest.id,
+          }).catch((err) => console.error('sheet rsvp failed', err)),
+        )
+      }
       return json(guest, 201)
+    }
+
+    // the public wishes wall
+    if (url.pathname === '/api/aqilah/wishes') {
+      if (request.method === 'GET') {
+        const before = Number(url.searchParams.get('before')) || null
+        return listWishes(env.AQILAH_DB, before)
+      }
+      if (request.method === 'POST') return postWish(env.AQILAH_DB, request)
+    }
+
+    // personal links (?g=code): who the envelope is addressed to
+    const guestMatch = url.pathname.match(/^\/api\/aqilah\/guest\/([a-z0-9]{4,12})$/)
+    if (guestMatch && request.method === 'GET') {
+      if (!sheetConfigured(env)) return json({ error: 'guest list not connected' }, 503)
+      const code = guestMatch[1]
+      // The whole guest list is kept in KV, so a guest's first visit is answered
+      // instantly instead of waiting seconds for Apps Script to wake up.
+      // Stale copies are served immediately and refreshed in the background.
+      const LIST = 'aqilah-guests'
+      type List = { at: number; guests: Record<string, SheetGuest> }
+      const refresh = async (): Promise<List | null> => {
+        const guests = await fetchAllGuests(env)
+        if (!guests) return null // script not updated yet: fall back to one-by-one lookups
+        const list = { at: Date.now(), guests }
+        await env.ATTIRE_KV.put(LIST, JSON.stringify(list))
+        return list
+      }
+      let found: SheetGuest | null | undefined
+      try {
+        let list = JSON.parse((await env.ATTIRE_KV.get(LIST)) ?? 'null') as List | null
+        const age = list ? Date.now() - list.at : Infinity
+        // no copy yet, or an unknown code and the copy isn't brand new (a guest was just added)
+        if (!list || (!list.guests[code] && age > 30_000)) list = (await refresh()) ?? list
+        else if (age > 5 * 60_000) ctx.waitUntil(refresh().catch((err) => console.error('guest list refresh failed', err)))
+        if (list) found = list.guests[code] ?? null
+        else found = await lookupGuest(env, code)
+      } catch (err) {
+        console.error('guest lookup failed', err)
+        return json({ error: 'lookup failed' }, 502)
+      }
+      if (!found) return json({ error: 'not found' }, 404)
+
+      // stamp "Opened" in the sheet the first time this code is seen
+      const openedKey = `aqilah-opened:${code}`
+      if (!(await env.ATTIRE_KV.get(openedKey))) {
+        await env.ATTIRE_KV.put(openedKey, String(Date.now()))
+        ctx.waitUntil(postToSheet(env, { action: 'opened', code }).catch((err) => console.error('sheet opened failed', err)))
+      }
+      return new Response(JSON.stringify(found), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
     }
 
     const passMatch = url.pathname.match(/^\/api\/aqilah\/pass\/([0-9a-f-]{36})(?:\.pkpass)?$/)

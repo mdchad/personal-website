@@ -16,6 +16,13 @@ not_found_handling = "404-page"
 [[kv_namespaces]]
 binding = "ATTIRE_KV"
 id = "1e55c51c3897457ab72a294b2125cb9f"
+# /aqilah wishes wall (schema: worker/migrations)
+[[d1_databases]]
+binding = "AQILAH_DB"
+database_name = "aqilah"
+database_id = "b9eb132a-341d-4823-9a8e-fc3aeb1d29d5"
+migrations_dir = "worker/migrations"
+
 # Apple Wallet pass images are bundled into the worker as ArrayBuffers
 [[rules]]
 type = "Data"

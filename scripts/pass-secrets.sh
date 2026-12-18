@@ -34,7 +34,10 @@ if [ "${1:-}" = "--deploy" ]; then
   oneline .pass-certs/pass.key | bunx wrangler secret put PASS_KEY_PEM
   oneline .pass-certs/wwdr.pem | bunx wrangler secret put WWDR_CERT_PEM
 else
+  # keep any other settings already in .dev.vars (e.g. the guest-sheet AQILAH_* vars)
+  keep="$( [ -f ../.dev.vars ] && grep -v -E '^(PASS_TYPE_ID|APPLE_TEAM_ID|PASS_CERT_PEM|PASS_KEY_PEM|WWDR_CERT_PEM)=' ../.dev.vars || true )"
   {
+    [ -n "$keep" ] && echo "$keep"
     echo "PASS_TYPE_ID=\"$PASS_TYPE_ID\""
     echo "APPLE_TEAM_ID=\"$APPLE_TEAM_ID\""
     echo "PASS_CERT_PEM=\"$(oneline pass.pem)\""
