@@ -29,6 +29,8 @@ interface Env extends PassEnv, SheetEnv {
 }
 
 // one KV key holds the whole collection as a JSON array
+// /aqilah RSVPs are taken until the end of 30 May 2027, Singapore time (the page shows the same date)
+const RSVP_CLOSES = Date.parse('2027-05-30T23:59:59+08:00')
 const KEY = 'attires'
 
 type SavedAttire = {
@@ -182,6 +184,7 @@ export default {
 
     // ── /aqilah RSVP + Apple Wallet pass ──
     if (url.pathname === '/api/aqilah/rsvp' && request.method === 'POST') {
+      if (Date.now() > RSVP_CLOSES) return json({ error: 'rsvp closed' }, 403)
       let body: { name?: string; pax?: unknown; code?: unknown; lang?: unknown }
       try {
         body = await request.json()

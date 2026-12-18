@@ -18,6 +18,9 @@ const invite = {
   dateLabel: '30 May 2027',
   hijri: '23 Zulhijjah 1448H',
   timeLabel: '11.00AM – 4.00PM',
+  // RSVPs are taken until the end of this day (Singapore time); keep in step with RSVP_CLOSES in worker/index.ts
+  rsvpBy: '2027-05-30',
+  rsvpByLabel: ['30 Mei 2027', '30 May 2027'],
   venueName: 'The Iris @ City Plaza',
   venueAddress: '810 Geylang Rd, #04-28/37\nSingapore 409286',
   mapsQuery: 'The Iris @ City Plaza, 810 Geylang Rd, Singapore 409286',
@@ -278,12 +281,14 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
 
       <div class="divider reveal" aria-hidden="true"><span></span>❦<span></span></div>
 
-      <section class="block reveal rsvp">
+      <section class="block reveal rsvp" id="rsvp-section" data-closes={`${invite.rsvpBy}T23:59:59+08:00`}>
         <h2>RSVP</h2>
+        <p class="sub small" id="rsvp-closed" hidden><span class="v-full">RSVP telah ditutup · </span>RSVP is now closed</p>
         <!-- the forms live in popups; the card keeps the buttons and, after an RSVP, the summary -->
         <div id="rsvp-done" hidden>
           <p class="big">See you there, <span id="rsvp-who"></span>!</p>
           <p class="sub small" id="rsvp-pax"></p>
+          <button class="text-link" type="button" id="rsvp-change">Change RSVP</button>
         </div>
         <div class="buttons rsvp-actions">
           <button class="btn solid" type="button" id="rsvp-open">RSVP</button>
@@ -345,6 +350,7 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
     </div>
     <div id="sheet-rsvp" class="sheet rsvp" role="dialog" aria-label="RSVP" hidden>
       <h2>RSVP</h2>
+      <p class="sub" id="rsvp-sheet-closed" hidden><span class="v-full">RSVP telah ditutup · </span>RSVP is now closed</p>
       <form id="rsvp-form">
         <label class="sr-only" for="rsvp-name">Nama · Name</label>
         <input id="rsvp-name" name="name" type="text" autocomplete="name" maxlength="60" placeholder="Nama · Name" required />
@@ -782,6 +788,7 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
   .btn.solid:disabled { opacity: 0.6; cursor: progress; }
   .error { color: #b5546a; }
   #rsvp-done .big { margin-bottom: 0.2rem; }
+  #rsvp-by, #rsvp-closed { margin-bottom: 1rem; }
   #rsvp-pax { margin-bottom: 1rem; }
   #rsvp-done .btn { font-family: inherit; cursor: pointer; background: none; }
 
@@ -1369,6 +1376,7 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
   function showDone(guest: Guest) {
     current = guest
     document.getElementById('rsvp-open')!.hidden = true
+    document.getElementById('rsvp-by')!.hidden = true
     document.getElementById('ticket-open')!.hidden = false
     done.hidden = false
     // the popup's form stays usable for updates, pre-filled with their last answer
@@ -1449,6 +1457,7 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
         // the API stores the party's total size; the form asks for the "+N"
         body: JSON.stringify({ name, pax: Number(paxInput.value) + 1, code: guestCode || undefined, lang: isEn ? 'en' : 'ms' }),
       })
+      if (res.status === 403) return closeRsvp()
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const guest = await res.json()
       try { localStorage.setItem(STORE, JSON.stringify(guest)) } catch {}
@@ -1574,8 +1583,21 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
     }
   })
 
-  document.getElementById('rsvp-open')!.addEventListener('click', () =>
-    window.dispatchEvent(new CustomEvent('dock:select', { detail: 'rsvp' })),
-  )
+  for (const id of ['rsvp-open', 'rsvp-change'])
+    document.getElementById(id)!.addEventListener('click', () =>
+      window.dispatchEvent(new CustomEvent('dock:select', { detail: 'rsvp' })),
+    )
   document.addEventListener('keydown', (e) => e.key === 'Escape' && closeSheet())
+
+  // after the RSVP deadline: no new RSVPs or changes; tickets and messages still work
+  function closeRsvp() {
+    for (const id of ['rsvp-by', 'rsvp-open', 'rsvp-change', 'rsvp-form']) document.getElementById(id)!.hidden = true
+    // someone who already RSVP'd keeps their "See you there"; everyone else sees it's closed
+    document.getElementById('rsvp-closed')!.hidden = !done.hidden
+    document.getElementById('rsvp-sheet-closed')!.hidden = false
+  }
+  const closesAt = new Date(document.getElementById('rsvp-section')!.dataset.closes!).getTime()
+  if (Date.now() > closesAt) closeRsvp()
+  // close on time for a page left open across midnight (timers can't wait longer than ~24 days)
+  else if (closesAt - Date.now() < 2 ** 31 - 1) setTimeout(closeRsvp, closesAt - Date.now())
 </script>
