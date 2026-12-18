@@ -24,19 +24,41 @@ Row 1 is the header. Column A is empty.
 | D | Address as | you, optional | What the envelope shows, e.g. "Encik Ahmad & Family" |
 | E | Version | you | Dropdown `ms` (default) or `en` (English-only invitation, `?en`) |
 | F | Code | generated | 5 characters from `23456789abcdefghjkmnpqrstuvwxyz` (no 0/o, 1/l/i look-alikes), unique, stored as **text** |
-| G | Link | formula | `https://irsyad.dev/aqilah?g=<code>`, or `?en&g=<code>` for `en` |
-| H | Send | formula | WhatsApp link with the message template filled in |
+| G | Link | formula | `https://irsyad.dev/aqilah?g=<code>`, or `?en&g=<code>` for `en`; the **group** link if L has a code |
+| H | Send | formula | WhatsApp link with the message template filled in; for a group, no number (pick the group chat) and `{name}` is the group name |
 | I | Opened | the website | Date of the guest's first visit |
 | J | RSVP | formula | Latest "N pax" from the RSVPs tab, matched by code |
+| K | Group | you, optional | e.g. "Keluarga Harun"; guests with the same Group share one link |
+| L | Group code | generated | The group's code, repeated on each member's row |
 
 Formulas in G, H and J are filled down to row 60. If the list grows past
 row 59, copy row 2's G, H and J down further.
 
-Message templates (`{name}` and `{link}` placeholders): **L2** for `ms`,
-**L15** for `en`. These are merged cells beside the table.
+Message templates (`{name}` and `{link}` placeholders): **M2** for `ms`,
+**M15** for `en`. These are merged cells beside the table.
 
 The **RSVPs** tab gets one row per submission (resubmits are new rows):
 Time · Code · Name · Plus · Total pax · Version · RSVP ID.
+
+## Groups (one link for a group chat)
+
+Type the same Group name (K) on each member's row, then generate codes: the
+group gets one code (L), repeated on every member's row, and their Link and
+Send switch to the group link. Send it once, from any member's row. The first
+member's Version decides the group link's language.
+
+The group link opens on a deck of envelopes, one per member (in sheet order),
+with a wheel of their names below. Each person turns the wheel to their name
+and taps their envelope; from then on the page acts as that guest's own link:
+their name on the envelope, their own code (F) on the RSVP, **Opened** stamped
+on their row. That's why members still get a code in F, though it's never
+sent. The phone remembers the choice (localStorage `aqilah-group:<group code>`),
+so it opens straight on their envelope next time, with a "not <name>?" link
+to pick again. "Not on the list?" opens an unaddressed envelope; their RSVP
+row carries the group code.
+
+Renaming a group keeps its code (the link already sent still works). Clearing
+someone's Group and regenerating puts them back on their own link.
 
 ## Generating codes once the list is filled in
 
@@ -44,12 +66,15 @@ Either way works; both only fill rows that have a Name and no Code, and never
 change an existing code (links already sent must keep working).
 
 1. **In the sheet:** menu **Wedding → Generate missing codes** (from the Apps
-   Script; reload the sheet if the menu isn't there).
-2. **Via Claude:** read `Guests!B:F`, then for each row with a Name and an
+   Script; reload the sheet if the menu isn't there). Fills F and L.
+2. **Via Claude:** read `Guests!B:L`, then for each row with a Name and an
    empty Code, write a new random 5-character code from the alphabet above,
-   unique against every existing code, with a leading `'` so Sheets keeps it
-   as text (e.g. `'k7q2m`). Default empty Version cells to `ms`. Then read back
-   `Guests!B:H` and check every named row has a Code, a Link and a Send.
+   unique against every existing code **in F and L**, with a leading `'` so
+   Sheets keeps it as text (e.g. `'k7q2m`). For each Group name (K, ignoring
+   case), reuse the code already in L on any of its rows, or make one new
+   code, and write it into L on all its rows. Default empty Version cells to
+   `ms`. Then read back `Guests!B:L` and check every named row has a Code, a
+   Link and a Send.
 
 Afterwards nothing needs deploying. The Worker keeps a copy of the whole list
 in KV (`aqilah-guests`), refreshes it every 5 minutes, and refreshes straight
@@ -62,7 +87,7 @@ guest, shown when the link is pasted into WhatsApp):
 bun scripts/aqilah-og/generate.ts
 ```
 
-It draws an image for every guest who doesn't have one yet, or whose name
+It draws an image for every guest and group who doesn't have one yet, or whose name
 ("Address as", else Name) changed, and uploads it to KV as `aqilah-og:<code>`.
 The Worker serves it at `/aqilah/og/<code>.jpg`. No deploy needed. Until a
 guest's image exists, their link shows the general preview image.
@@ -81,6 +106,8 @@ because WhatsApp reads them without running the page's scripts:
 | `/aqilah?en` | Wedding Reception · Irsyad & 'Aqilah |
 | `?g=<code>`, ms guest | Jemputan buat <name> · Walimatul Urus Irsyad & 'Aqilah |
 | `?en&g=<code>` or en guest | <name>, you're invited · Wedding Reception of Irsyad & 'Aqilah |
+
+A group code gets the same titles with the group name as `<name>`.
 
 Fetching a link for its preview doesn't stamp **Opened**; only the page's
 own name lookup does.

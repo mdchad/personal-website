@@ -3,7 +3,7 @@
 
 import { buildPass, type PassEnv } from './pass'
 import { listWishes, postWish, type D1Database } from './wishes'
-import { fetchAllGuests, GUEST_CODE, lookupGuest, postToSheet, sheetConfigured, type SheetEnv, type SheetGuest } from './sheet'
+import { fetchAllGuests, GUEST_CODE, lookupGuest, postToSheet, sheetConfigured, type SheetEnv, type SheetGroup, type SheetGuest } from './sheet'
 
 interface KVNamespace {
   get(key: string): Promise<string | null>
@@ -47,22 +47,24 @@ const json = (data: unknown, status = 200) =>
 // The whole guest list is kept in KV, so a guest's first visit is answered
 // instantly instead of waiting seconds for Apps Script to wake up.
 // Stale copies are served immediately and refreshed in the background.
-async function findGuest(env: Env, ctx: ExecutionContext, code: string): Promise<SheetGuest | null> {
+// A code is either one guest or a group (members listed); both have a name and version.
+async function findGuest(env: Env, ctx: ExecutionContext, code: string): Promise<SheetGuest | SheetGroup | null> {
   const LIST = 'aqilah-guests'
-  type List = { at: number; guests: Record<string, SheetGuest> }
+  type List = { at: number; guests: Record<string, SheetGuest>; groups?: Record<string, SheetGroup> }
   const refresh = async (): Promise<List | null> => {
-    const guests = await fetchAllGuests(env)
-    if (!guests) return null // script not updated yet: fall back to one-by-one lookups
-    const list = { at: Date.now(), guests }
+    const all = await fetchAllGuests(env)
+    if (!all) return null // script not updated yet: fall back to one-by-one lookups
+    const list = { at: Date.now(), ...all }
     await env.ATTIRE_KV.put(LIST, JSON.stringify(list))
     return list
   }
   let list = JSON.parse((await env.ATTIRE_KV.get(LIST)) ?? 'null') as List | null
   const age = list ? Date.now() - list.at : Infinity
   // no copy yet, or an unknown code and the copy isn't brand new (a guest was just added)
-  if (!list || (!list.guests[code] && age > 30_000)) list = (await refresh()) ?? list
+  const known = (l: List) => l.guests[code] ?? l.groups?.[code]
+  if (!list || (!known(list) && age > 30_000)) list = (await refresh()) ?? list
   else if (age > 5 * 60_000) ctx.waitUntil(refresh().catch((err) => console.error('guest list refresh failed', err)))
-  if (list) return list.guests[code] ?? null
+  if (list) return known(list) ?? null
   return lookupGuest(env, code)
 }
 
@@ -224,7 +226,7 @@ export default {
     if (guestMatch && request.method === 'GET') {
       if (!sheetConfigured(env)) return json({ error: 'guest list not connected' }, 503)
       const code = guestMatch[1]
-      let found: SheetGuest | null
+      let found: SheetGuest | SheetGroup | null
       try {
         found = await findGuest(env, ctx, code)
       } catch (err) {

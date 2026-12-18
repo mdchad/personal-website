@@ -5,26 +5,33 @@
  *
  * The website's Worker is the only caller; every request must carry SECRET.
  *   GET  ?secret=…&action=guest&code=k7q2m   → { name, version } or { error }
- *   GET  ?secret=…&action=guests              → { guests: { code: { name, version } } }
+ *   GET  ?secret=…&action=guests              → { guests: { code: { name, version } },
+ *                                                 groups: { code: { name, version, members: [{ code, name }] } } }
  *   POST { secret, action: 'opened', code }   → stamps Guests!Opened once
  *   POST { secret, action: 'rsvp', code, name, plus, total, version, id }
  *                                             → appends a row to RSVPs
  *
  * Guests tab columns: B Name · C Phone · D Address as · E Version · F Code
- *                     · G Link · H Send · I Opened · J RSVP
+ *                     · G Link · H Send · I Opened · J RSVP · K Group · L Group code
+ *
+ * Groups: guests with the same Group name share one link for the group chat
+ * (?g=<group code>, repeated on each of their rows). It opens on a stack of
+ * envelopes, one per guest, and each picks their own; their own code (F) still
+ * records who opened it and whose RSVP it is. The group name is what the link
+ * preview's envelope says ("Keluarga Harun"); the first member's Version is the group's.
  */
 
 const SECRET = 'REPLACE_WITH_SECRET'
 
 const GUESTS = 'Guests'
 const RSVPS = 'RSVPs'
-const COL = { name: 2, addressAs: 4, version: 5, code: 6, opened: 9 } // 1-based
+const COL = { name: 2, addressAs: 4, version: 5, code: 6, opened: 9, group: 11, groupCode: 12 } // 1-based
 
 function doGet(e) {
   const p = e.parameter || {}
   if (p.secret !== SECRET) return json({ error: 'forbidden' })
   if (p.action === 'guest') return json(findGuest(p.code) || { error: 'not found' })
-  if (p.action === 'guests') return json({ guests: allGuests() })
+  if (p.action === 'guests') return json({ guests: allGuests(), groups: allGroups() })
   return json({ error: 'unknown action' })
 }
 
@@ -38,7 +45,7 @@ function doPost(e) {
   if (body.secret !== SECRET) return json({ error: 'forbidden' })
 
   if (body.action === 'opened') {
-    const row = rowForCode(body.code)
+    const row = rowForCode(body.code) // a group code has no row of its own: nothing to stamp
     if (!row) return json({ error: 'not found' })
     const cell = sheet(GUESTS).getRange(row, COL.opened)
     if (!cell.getValue()) cell.setValue(new Date())
@@ -95,6 +102,27 @@ function allGuests() {
   return out
 }
 
+// every group code, with its guests (in sheet order)
+function allGroups() {
+  const s = sheet(GUESTS)
+  const out = {}
+  if (s.getLastRow() < 2) return out
+  const rows = s.getRange(2, 1, s.getLastRow() - 1, COL.groupCode).getValues()
+  for (const r of rows) {
+    const groupCode = String(r[COL.groupCode - 1] || '').trim().toLowerCase()
+    const code = String(r[COL.code - 1] || '').trim().toLowerCase()
+    if (!groupCode || !code) continue
+    const g = (out[groupCode] = out[groupCode] || {
+      name: String(r[COL.group - 1] || '').trim(),
+      version: String(r[COL.version - 1] || 'ms').trim() || 'ms',
+      members: [],
+    })
+    const addressAs = String(r[COL.addressAs - 1] || '').trim()
+    g.members.push({ code, name: addressAs || titleCase(String(r[COL.name - 1] || '').trim()) })
+  }
+  return out
+}
+
 function rowForCode(code) {
   code = String(code || '').trim().toLowerCase()
   if (!/^[a-z0-9]{4,12}$/.test(code)) return null
@@ -114,27 +142,62 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Wedding').addItem('Generate missing codes', 'generateMissingCodes').addToUi()
 }
 
+// Every named guest gets their own code; every group gets one code, written on
+// all its members' rows (a guest added to a group later gets the code it already has).
+// Guests and groups share one pool, so a code never means two things.
 function generateMissingCodes() {
   const s = sheet(GUESTS)
   const last = s.getLastRow()
   if (last < 2) return
-  const names = s.getRange(2, COL.name, last - 1, 1).getValues()
-  const codeRange = s.getRange(2, COL.code, last - 1, 1)
+  const n = last - 1
+  const names = s.getRange(2, COL.name, n, 1).getValues()
+  const codeRange = s.getRange(2, COL.code, n, 1)
   const codes = codeRange.getValues()
-  const used = new Set(codes.map((r) => String(r[0]).trim()).filter(Boolean))
+  const groups = s.getRange(2, COL.group, n, 1).getValues()
+  const groupRange = s.getRange(2, COL.groupCode, n, 1)
+  const groupCodes = groupRange.getValues()
+
+  const used = new Set()
+  for (let i = 0; i < n; i++) {
+    if (String(codes[i][0]).trim()) used.add(String(codes[i][0]).trim())
+    if (String(groupCodes[i][0]).trim()) used.add(String(groupCodes[i][0]).trim())
+  }
+  const fresh = () => {
+    let c
+    do c = randomCode()
+    while (used.has(c))
+    used.add(c)
+    return c
+  }
+
+  // each group's existing code, if any of its rows has one
+  const byGroup = {}
+  for (let i = 0; i < n; i++) {
+    const g = String(groups[i][0]).trim().toLowerCase()
+    const gc = String(groupCodes[i][0]).trim()
+    if (g && gc && !byGroup[g]) byGroup[g] = gc
+  }
+
   let added = 0
-  for (let i = 0; i < codes.length; i++) {
-    if (String(names[i][0]).trim() && !String(codes[i][0]).trim()) {
-      let c
-      do c = randomCode()
-      while (used.has(c))
-      used.add(c)
-      codes[i][0] = c
+  for (let i = 0; i < n; i++) {
+    if (!String(names[i][0]).trim()) continue
+    if (!String(codes[i][0]).trim()) {
+      codes[i][0] = fresh()
       added++
+    }
+    const g = String(groups[i][0]).trim().toLowerCase()
+    if (!g) groupCodes[i][0] = '' // left the group: back to their own link
+    else {
+      if (!byGroup[g]) {
+        byGroup[g] = fresh()
+        added++
+      }
+      groupCodes[i][0] = byGroup[g]
     }
   }
   codeRange.setNumberFormat('@').setValues(codes)
-  SpreadsheetApp.getActive().toast(added ? `Added ${added} code(s)` : 'Every guest already has a code')
+  groupRange.setNumberFormat('@').setValues(groupCodes)
+  SpreadsheetApp.getActive().toast(added ? `Added ${added} code(s)` : 'Every guest and group already has a code')
 }
 
 function randomCode() {

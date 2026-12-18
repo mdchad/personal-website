@@ -124,6 +124,8 @@ const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
     <p class="stage-kicker"><span class="v-full">Walimatul Urus</span><span class="v-en">Wedding Reception</span></p>
     <h1 class="stage-names">{invite.groom} <span>&amp;</span> {invite.bride}</h1>
 
+    <!-- the envelope, and for a group-chat link a deck of envelopes (one per guest) in the same spot -->
+    <div class="env-slot">
     <button id="envelope" class="envelope face-front" type="button" aria-label="Open the invitation">
       <!-- the front, addressed like a real letter; one tap turns it over to the sealed back -->
       <span class="env-front" aria-hidden="true">
@@ -170,8 +172,17 @@ const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
       <span class="env-flap"></span>
       <span class="env-seal"><img src="/wedding/aqilah/seal.webp" alt="" width="320" height="328" /></span>
     </button>
+    <div id="deck" class="deck" aria-hidden="true"></div>
+    </div>
 
     <p class="stage-hint">tap the envelope to open</p>
+    <!-- group-chat links: a wheel of the group's names; turning it shuffles the deck -->
+    <div id="picker" class="picker">
+      <div class="wheel-wrap"><div id="wheel" class="wheel" role="listbox" aria-label="Find your name" tabindex="0"></div></div>
+      <p class="picker-hint">find your name, then tap your envelope</p>
+      <button id="not-listed" class="text-link" type="button">not on the list?</button>
+    </div>
+    <button id="not-you" class="text-link not-you" type="button" hidden></button>
   </div>
 
   <!-- ─── Card ─────────────────────────────────────────────── -->
@@ -503,9 +514,71 @@ const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
   }
   .envelope:focus-visible { outline: 2px solid var(--sage); outline-offset: 8px; border-radius: 4px; }
 
+  /* ── Group-chat links: a deck of envelopes over the envelope's spot + a wheel of names ── */
+  .env-slot { display: grid; }
+  .env-slot > * { grid-area: 1 / 1; }
+  .deck {
+    --w: min(82vw, 360px);
+    --h: calc(var(--w) * 0.6313);
+    position: relative; width: var(--w); height: var(--h);
+    margin: calc(var(--h) * 0.15) 0 0.5rem;
+    display: none; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  .deck::before {
+    content: ''; position: absolute;
+    left: 6%; right: 6%; bottom: -18px; height: 36px; border-radius: 50%;
+    background: radial-gradient(closest-side, rgb(70 60 40 / 0.22), transparent);
+  }
+  .stage.picking .deck { display: block; }
+  .stage.picking:not(.chosen) .envelope { visibility: hidden; }
+  .stage.chosen .deck { display: none; }
+  .deck :global(.deck-card) { position: absolute; inset: 0; transform-origin: 50% 0; will-change: transform, opacity; }
+  /* the cards behind show only their top edge, so a soft edge shadow is enough to separate them */
+  .deck :global(.deck-card) > .env-front { position: absolute; box-shadow: 0 -1px 4px rgb(70 60 40 / 0.12); }
+
+  .picker { display: none; flex-direction: column; align-items: center; gap: 0.2rem; }
+  .stage.picking .picker { display: flex; }
+  .stage.picking .stage-hint { display: none; }
+  .wheel-wrap { position: relative; }
+  /* the selection band: two hairlines in the card's gold */
+  .wheel-wrap::before {
+    content: ''; position: absolute; left: 12%; right: 12%; top: 50%; height: var(--row); translate: 0 -50%;
+    border-block: 1px solid rgb(196 163 90 / 0.55); pointer-events: none;
+  }
+  .wheel-wrap, .wheel { --row: 36px; --rows: 3; }
+  .wheel {
+    width: min(82vw, 320px); height: calc(var(--row) * var(--rows));
+    padding: calc(var(--row) * (var(--rows) - 1) / 2) 0;
+    overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none;
+    perspective: 380px;
+    -webkit-mask-image: linear-gradient(transparent, #000 40%, #000 60%, transparent);
+    mask-image: linear-gradient(transparent, #000 40%, #000 60%, transparent);
+  }
+  .wheel::-webkit-scrollbar { display: none; }
+  .wheel:focus-visible { outline: none; }
+  .wheel:focus-visible ~ .picker-hint { text-decoration: underline; }
+  .wheel :global(.wheel-item) {
+    height: var(--row); padding: 0 1rem; scroll-snap-align: center;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.15rem; line-height: 1; color: var(--sage); cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    backface-visibility: hidden;
+  }
+  .wheel :global(.wheel-item[aria-selected='true']) { font-weight: 600; }
+  .picker-hint { font-style: italic; color: var(--sage-soft); margin-top: 0.4rem; text-align: center; }
+  .text-link {
+    background: none; border: 0; padding: 0.2rem 0.5rem; font: inherit; font-size: 0.9rem; font-style: italic;
+    color: var(--sage-soft); cursor: pointer;
+    text-decoration: underline; text-decoration-color: rgb(125 135 112 / 0.4); text-underline-offset: 3px;
+  }
+  .text-link[hidden] { display: none; }
+  .stage.tapped .picker, .stage.tapped .not-you {
+    opacity: 0; pointer-events: none; transition: opacity 250ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
   .envelope > span { position: absolute; display: block; }
   /* front of the envelope (paper from the photo, no flap) — shown until the tap turns it over */
-  .envelope > .env-front {
+  .envelope > .env-front, :global(.deck-card) > .env-front {
     inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.35rem;
     padding: 0 12%; text-align: center; color: var(--sage);
     background: url('/wedding/aqilah/env-front.webp') 0 0 / 100% 100% no-repeat;
@@ -890,19 +963,29 @@ const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
 <script>
   const isEn = document.documentElement.dataset.v === 'en'
 
-  // personal links: ?g=<code> addresses the envelope to the guest and pre-fills their RSVP
-  const guestCode = (new URLSearchParams(location.search).get('g') || '').trim().toLowerCase()
-  const hasGuestCode = /^[a-z0-9]{4,12}$/.test(guestCode)
-  if (hasGuestCode) {
+  // personal links: ?g=<code> addresses the envelope to the guest and pre-fills their RSVP.
+  // A group-chat link's code answers with the group's guests instead: each picks their own
+  // envelope from a deck, and from then on the page acts as that guest's own link.
+  type Member = { code: string; name: string }
+  const linkCode = (new URLSearchParams(location.search).get('g') || '').trim().toLowerCase()
+  // the code sent with an RSVP or wish ('' for the general link)
+  let guestCode = /^[a-z0-9]{4,12}$/.test(linkCode) ? linkCode : ''
+  let autoName = '' // the name we filled into the RSVP form, so a switch can replace it
+  function setAddressee(name: string) {
+    document.querySelector('.env-name')!.textContent = name
+    const nameInput = document.getElementById('rsvp-name') as HTMLInputElement | null
+    if (nameInput && (!nameInput.value || nameInput.value === autoName)) nameInput.value = name
+    autoName = name
+  }
+  if (guestCode) {
     const loader = document.getElementById('loader')!
     // give up after 6s so nobody is stuck on a slow connection
     fetch(`/api/aqilah/guest/${guestCode}`, { signal: AbortSignal.timeout(6000) })
       .then((r) => (r.ok ? r.json() : null))
-      .then((guest: { name?: string } | null) => {
+      .then((guest: { name?: string; members?: Member[] } | null) => {
         if (!guest?.name) return
-        document.querySelector('.env-name')!.textContent = guest.name
-        const nameInput = document.getElementById('rsvp-name') as HTMLInputElement | null
-        if (nameInput && !nameInput.value) nameInput.value = guest.name
+        if (guest.members?.length) setupGroup(guest.members)
+        else setAddressee(guest.name)
       })
       .catch(() => {}) // on failure the envelope stays unaddressed, like the general link
       .finally(() => {
@@ -1000,6 +1083,173 @@ const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
     })
   }
 
+  // ── Group-chat links: a deck of envelopes, shuffled by a wheel of names ──
+  const deck = document.getElementById('deck')!
+  const wheel = document.getElementById('wheel')!
+  const notYou = document.getElementById('not-you')!
+  const GROUP_KEY = `aqilah-group:${linkCode}` // which guest this phone picked last time
+  let members: Member[] = []
+  let cards: HTMLElement[] = []
+  let items: HTMLElement[] = []
+  const row = () => items[0]?.offsetHeight || 34
+  // where the wheel is, in names: 2.5 = halfway between the third and fourth
+  // (snapping can land a fraction of a pixel off a name; count that as on it)
+  const progress = () => {
+    const raw = wheel.scrollTop / row()
+    const p = Math.abs(raw - Math.round(raw)) < 0.04 ? Math.round(raw) : raw
+    return Math.max(0, Math.min(members.length - 1, p))
+  }
+  const selected = () => Math.round(progress())
+
+  function setupGroup(list: Member[]) {
+    members = list
+    const face = envelope.querySelector('.env-front')!
+    cards = list.map((m, i) => {
+      const card = document.createElement('div')
+      card.className = 'deck-card'
+      const front = face.cloneNode(true) as HTMLElement
+      front.querySelector('.env-name')!.textContent = m.name
+      // the stamp's mask and clip are looked up by id: give each copy its own, since the
+      // originals sit in the hidden envelope and a hidden mask draws nothing
+      front.querySelectorAll('[id]').forEach((el) => (el.id += `-${i}`))
+      front.querySelectorAll('[mask], [clip-path], textPath').forEach((el) => {
+        for (const a of ['mask', 'clip-path', 'href']) {
+          const v = el.getAttribute(a)
+          if (v) el.setAttribute(a, v.replace(/#([\w-]+)/, `#$1-${i}`))
+        }
+      })
+      card.append(front)
+      deck.append(card)
+      return card
+    })
+    items = list.map((m, i) => {
+      const item = document.createElement('div')
+      item.className = 'wheel-item'
+      item.id = `wheel-${i}`
+      item.setAttribute('role', 'option')
+      item.textContent = m.name
+      // tap a name to bring its envelope forward; tap it again to open
+      item.addEventListener('click', () => (i === selected() ? choose(i) : wheel.scrollTo({ top: i * row(), behavior: reduced ? 'auto' : 'smooth' })))
+      wheel.append(item)
+      return item
+    })
+    let mine: Member | undefined
+    try { mine = list.find((m) => m.code === localStorage.getItem(GROUP_KEY)) } catch {}
+    if (mine) {
+      actAs(mine)
+      notYou.textContent = `not ${mine.name}?`
+      notYou.hidden = false
+    } else stage.classList.add('picking')
+    render()
+  }
+
+  // this guest from now on: their name on the envelope, their code on the RSVP
+  function actAs(m: Member) {
+    guestCode = m.code
+    setAddressee(m.name)
+    try { localStorage.setItem(GROUP_KEY, m.code) } catch {}
+    fetch(`/api/aqilah/guest/${m.code}`).catch(() => {}) // marks them Opened in the sheet
+  }
+
+  function choose(i: number) {
+    if (stage.classList.contains('tapped')) return
+    actAs(members[i])
+    stage.classList.add('chosen') // the real envelope takes the front card's place
+    openEnvelope()
+  }
+
+  // The front card is the selected name. Cards behind peek out above it, smaller and
+  // slightly askew; as the wheel turns, the front card slides down and away and the
+  // next one comes forward (and back again when turning the other way).
+  let frame = 0
+  const schedule = () => { frame ||= requestAnimationFrame(() => { frame = 0; render() }) }
+  function render() {
+    const p = progress()
+    const h = deck.offsetHeight || 230
+    cards.forEach((card, i) => {
+      const d = i - p
+      let transform: string, opacity: number
+      if (d >= 0) {
+        // up to three peek out behind; the stack stays inside the space above the envelope
+        const k = Math.min(d, 3)
+        const tilt = (i % 2 ? 1 : -1) * Math.min(d, 1) * 1.6
+        transform = `translateY(${-k * 11}px) scale(${1 - k * 0.05}) rotate(${tilt}deg)`
+        opacity = d > 2 ? Math.max(0, 3 - d) : 1
+      } else {
+        // pulled down off the stack, solid (a see-through card would show two names at once),
+        // fading only once the next one is mostly uncovered
+        transform = `translateY(${-d * h * 0.5}px) rotate(${d * 5}deg)`
+        opacity = Math.min(1, Math.max(0, (1 + d) / 0.45))
+      }
+      card.style.transform = transform
+      card.style.opacity = String(opacity)
+      card.style.zIndex = String(members.length - i)
+      card.style.visibility = d >= 3 || d <= -1 ? 'hidden' : ''
+    })
+    const sel = Math.round(p)
+    items.forEach((item, i) => {
+      item.style.transform = `rotateX(${(p - i) * 22}deg)`
+      item.setAttribute('aria-selected', String(i === sel))
+    })
+    wheel.setAttribute('aria-activedescendant', `wheel-${sel}`)
+  }
+  wheel.addEventListener('scroll', schedule, { passive: true })
+  addEventListener('resize', schedule)
+  wheel.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(selected()) }
+  })
+
+  // the deck itself can be dragged (down = next name), scrolled, or tapped to open
+  let drag: { y: number; top: number; moved: boolean } | null = null
+  const settle = () => {
+    wheel.scrollTo({ top: selected() * row(), behavior: reduced ? 'auto' : 'smooth' })
+    const restore = () => (wheel.style.scrollSnapType = '')
+    if ('onscrollend' in wheel) wheel.addEventListener('scrollend', restore, { once: true })
+    else setTimeout(restore, 450)
+  }
+  deck.addEventListener('pointerdown', (e) => {
+    drag = { y: e.clientY, top: wheel.scrollTop, moved: false }
+    deck.setPointerCapture(e.pointerId)
+  })
+  deck.addEventListener('pointermove', (e) => {
+    if (!drag) return
+    const dy = e.clientY - drag.y
+    if (!drag.moved && Math.abs(dy) < 6) return
+    drag.moved = true
+    wheel.style.scrollSnapType = 'none' // snapping would fight the finger
+    // one name per half the deck's height, so the front card stays under the finger
+    wheel.scrollTop = drag.top + (dy * row()) / (deck.offsetHeight * 0.5)
+  })
+  deck.addEventListener('pointerup', () => {
+    if (!drag) return
+    const moved = drag.moved
+    drag = null
+    if (moved) settle()
+    else choose(selected())
+  })
+  deck.addEventListener('pointercancel', () => {
+    if (drag?.moved) settle()
+    drag = null
+  })
+  deck.addEventListener('wheel', (e) => { e.preventDefault(); wheel.scrollBy({ top: e.deltaY }) }, { passive: false })
+
+  document.getElementById('not-listed')!.addEventListener('click', () => {
+    if (stage.classList.contains('tapped')) return
+    guestCode = linkCode // the RSVPs tab still shows which group link they came from
+    setAddressee('')
+    try { localStorage.removeItem(GROUP_KEY) } catch {}
+    stage.classList.add('chosen')
+    openEnvelope()
+  })
+  notYou.addEventListener('click', () => {
+    notYou.hidden = true
+    stage.classList.add('picking')
+    const i = members.findIndex((m) => m.code === guestCode)
+    wheel.scrollTop = Math.max(0, i) * row()
+    render()
+    wheel.focus({ preventScroll: true })
+  })
+
   // One tap: the envelope lifts and turns over (front → sealed back), then opens.
   // Two quarter-turns with the faces swapped edge-on, so no 3D nesting is needed
   // (the flap's own 3D hinge only runs after the turn has finished).
@@ -1018,7 +1268,8 @@ const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
     await new Promise((r) => setTimeout(r, 420)) // a beat on the seal before it breaks
   }
 
-  envelope.addEventListener('click', async () => {
+  envelope.addEventListener('click', openEnvelope)
+  async function openEnvelope() {
     if (stage.classList.contains('tapped')) return
     if ('loading' in document.documentElement.dataset) return // the guest's name is still on its way
     stage.classList.add('tapped')
@@ -1054,7 +1305,7 @@ const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
     await landed
     bloom()
     startPetals()
-  })
+  }
 
   // scroll reveal
   const io = new IntersectionObserver((entries) => {
@@ -1211,7 +1462,7 @@ const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         // the API stores the party's total size; the form asks for the "+N"
-        body: JSON.stringify({ name, pax: Number(paxInput.value) + 1, code: hasGuestCode ? guestCode : undefined, lang: isEn ? 'en' : 'ms' }),
+        body: JSON.stringify({ name, pax: Number(paxInput.value) + 1, code: guestCode || undefined, lang: isEn ? 'en' : 'ms' }),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const guest = await res.json()
@@ -1333,7 +1584,7 @@ const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
       const r = await fetch('/api/aqilah/wishes', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: wishName.value, message: wishMessage.value, code: hasGuestCode ? guestCode : undefined, lang: isEn ? 'en' : 'ms' }),
+        body: JSON.stringify({ name: wishName.value, message: wishMessage.value, code: guestCode || undefined, lang: isEn ? 'en' : 'ms' }),
       })
       if (r.status === 429) throw new Error('slow down')
       if (!r.ok) throw new Error(String(r.status))

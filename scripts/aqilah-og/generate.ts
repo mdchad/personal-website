@@ -1,5 +1,5 @@
 // Personal link previews for /aqilah?g=<code>: the card with an envelope addressed
-// to the guest. Draws each guest's name onto base.png and uploads the JPEGs to KV
+// to the guest (or, for a group-chat link, to the group: "Keluarga Harun"). Draws each guest's name onto base.png and uploads the JPEGs to KV
 // (aqilah-og:<code>), where the Worker serves them at /aqilah/og/<code>.jpg.
 //
 //   bun scripts/aqilah-og/generate.ts            new guests + guests whose name changed
@@ -53,9 +53,11 @@ const listUrl = new URL(vars.AQILAH_SHEET_URL)
 listUrl.searchParams.set('secret', vars.AQILAH_SHEET_SECRET)
 listUrl.searchParams.set('action', 'guests')
 const res = await fetch(listUrl, { redirect: 'follow' })
-const { guests, error } = (await res.json()) as { guests?: Record<string, { name: string; version: string }>; error?: string }
+type Entry = { name: string; version: string }
+const { guests, groups, error } = (await res.json()) as { guests?: Record<string, Entry>; groups?: Record<string, Entry>; error?: string }
 if (!guests) throw new Error(`guest list: ${error ?? res.status}`)
-return guests
+// group-chat links get a preview too, addressed with the group's name
+return { ...guests, ...groups }
 }
 const guests = sheetGuests
 if (tryName && !out) throw new Error('--try needs --out <dir>')

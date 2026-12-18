@@ -8,6 +8,8 @@ export interface SheetEnv {
 }
 
 export type SheetGuest = { name: string; version: string }
+// a group-chat link: one envelope per member, each with their own code
+export type SheetGroup = SheetGuest & { members: { code: string; name: string }[] }
 
 export const GUEST_CODE = /^[a-z0-9]{4,12}$/
 
@@ -27,16 +29,18 @@ export async function lookupGuest(env: SheetEnv, code: string): Promise<SheetGue
 }
 
 // The whole guest list in one call (null if the deployed script predates it).
-export async function fetchAllGuests(env: SheetEnv): Promise<Record<string, SheetGuest> | null> {
+export async function fetchAllGuests(
+  env: SheetEnv,
+): Promise<{ guests: Record<string, SheetGuest>; groups: Record<string, SheetGroup> } | null> {
   const url = new URL(env.AQILAH_SHEET_URL!)
   url.searchParams.set('secret', env.AQILAH_SHEET_SECRET!)
   url.searchParams.set('action', 'guests')
   const res = await fetch(url, { redirect: 'follow' })
   if (!res.ok) throw new Error(`sheet list HTTP ${res.status}`)
-  const data = (await res.json()) as { guests?: Record<string, SheetGuest>; error?: string }
+  const data = (await res.json()) as { guests?: Record<string, SheetGuest>; groups?: Record<string, SheetGroup>; error?: string }
   if (data.error === 'unknown action') return null
   if (!data.guests) throw new Error(`sheet list: ${data.error ?? 'no guests'}`)
-  return data.guests
+  return { guests: data.guests, groups: data.groups ?? {} }
 }
 
 // Apps Script answers a POST with a redirect to the result; following it as a
