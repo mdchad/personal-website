@@ -21,7 +21,10 @@ export default defineConfig({
     plugins: [tailwindcss()],
     // /api lives in the Worker; run `bunx wrangler dev` alongside `bun run dev`
     server: {
-      proxy: { '/api': 'http://localhost:8787' }
+      proxy: { '/api': 'http://localhost:8787' },
+      // wrangler's local D1/KV files change on every API call, and `astro build` rewrites dist/;
+      // watching them made the dev page reload itself in a loop
+      watch: { ignored: ['**/.wrangler/**', '**/dist/**'] }
     }
   }
 });
