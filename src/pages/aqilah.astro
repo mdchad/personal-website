@@ -787,7 +787,7 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
   .btn.solid:disabled { opacity: 0.6; cursor: progress; }
   .error { color: #b5546a; }
   #rsvp-done .big { margin-bottom: 0.2rem; }
-  #rsvp-by, #rsvp-closed { margin-bottom: 1rem; }
+  #rsvp-closed { margin-bottom: 1rem; }
   #rsvp-pax { margin-bottom: 1rem; }
   #rsvp-done .btn { font-family: inherit; cursor: pointer; background: none; }
 
@@ -1375,7 +1375,6 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
   function showDone(guest: Guest) {
     current = guest
     document.getElementById('rsvp-open')!.hidden = true
-    document.getElementById('rsvp-by')!.hidden = true
     document.getElementById('ticket-open')!.hidden = false
     done.hidden = false
     // the popup's form stays usable for updates, pre-filled with their last answer
@@ -1498,7 +1497,6 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
   // ── wishes wall ────────────────────────────────────────────────
   type Wish = { id: number; name: string; message: string; createdAt: number }
   const wall = document.getElementById('wish-wall')!
-  const wallEmpty = document.getElementById('wish-empty')!
   const wishForm = document.getElementById('wish-form') as HTMLFormElement
   const wishName = document.getElementById('wish-name') as HTMLInputElement
   const wishMessage = document.getElementById('wish-message') as HTMLTextAreaElement
@@ -1530,7 +1528,6 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
       data.wishes.forEach((w) => wall.append(wishCard(w)))
       if (data.wishes.length) oldest = data.wishes[data.wishes.length - 1].id
       more = data.more
-      wallEmpty.hidden = wall.childElementCount > 0
     } catch {
       more = false
     } finally {
@@ -1567,7 +1564,6 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
       const wish = (await r.json()) as Wish
       closeSheet()
       wall.prepend(wishCard(wish, true))
-      wallEmpty.hidden = true
       wishMessage.value = ''
       document.getElementById('wish-count')!.textContent = '0'
       wall.scrollTop = 0
@@ -1590,7 +1586,7 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
 
   // after the RSVP deadline: no new RSVPs or changes; tickets and messages still work
   function closeRsvp() {
-    for (const id of ['rsvp-by', 'rsvp-open', 'rsvp-change', 'rsvp-form']) document.getElementById(id)!.hidden = true
+    for (const id of ['rsvp-open', 'rsvp-change', 'rsvp-form']) document.getElementById(id)!.hidden = true
     // someone who already RSVP'd keeps their "See you there"; everyone else sees it's closed
     document.getElementById('rsvp-closed')!.hidden = !done.hidden
     document.getElementById('rsvp-sheet-closed')!.hidden = false
