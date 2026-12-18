@@ -210,11 +210,8 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
         <p class="hosts"><span class="line">{hostLines(invite.groomParents)[0]} &amp;</span><span class="line">{hostLines(invite.groomParents)[1]}</span></p>
         <p class="sub"><span class="v-full">serta | </span><em>with</em></p>
         <p class="hosts"><span class="line">{hostLines(invite.brideParents)[0]} &amp;</span><span class="line">{hostLines(invite.brideParents)[1]}</span></p>
-        <p class="sub v-full">Dengan segala hormatnya, kami mengundang</p>
-        <p class="sub en">With much gratitude, we cordially invite</p>
-        <p class="sub guest">Mr / Mrs / Ms</p>
-        <p class="sub v-full">ke Majlis Perkahwinan</p>
-        <p class="sub en">to the Wedding Reception of</p>
+        <p class="sub invite-line v-full">Dengan segala hormatnya, kami mengundang anda ke Majlis Perkahwinan</p>
+        <p class="sub invite-line en">With much gratitude, we cordially invite you to the Wedding Reception of</p>
       </section>
 
       <section class="block reveal">
@@ -698,9 +695,9 @@ const coupleLines = (s: string) => s.split(/ (?=Bin(?:te)? )/)
   .sub.small { font-size: 0.85rem; line-height: 1.35; }
   .pre { white-space: pre-line; }
   .big { font-size: 1.25rem; font-weight: 500; line-height: 1.4; }
+  .invite-line { text-wrap: balance; }
   .hosts { font-size: 1.05rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; margin: 1rem 0 0.25rem; line-height: 1.5; }
   .hosts + .sub + .hosts { margin-top: 0.25rem; margin-bottom: 1rem; }
-  .guest { border-top: 1px dotted var(--sage-soft); border-bottom: 1px dotted var(--sage-soft); padding: 0.5rem 0; margin: 1rem 0; }
   .lead + .sub.en { margin-top: -0.6rem; }
   .bismillah { font-family: 'KFGQPC Symbols'; font-size: clamp(1.5rem, 8.4vw, 2.35rem); line-height: 1.6; color: var(--sage); white-space: nowrap; max-width: 100%; overflow: hidden; }
   .ayah { font-family: 'QPC V1 P406'; font-size: clamp(1.2rem, 5.6vw, 1.5rem); line-height: 2.1; direction: rtl; margin-bottom: 0.75rem; word-spacing: 0.05em; }
