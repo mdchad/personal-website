@@ -1014,7 +1014,7 @@ const qrSvgEn = await QRCode.toString(pageUrlEn, qrOpts)
       [{ transform: `${p} rotateY(-90deg) scale(1.05)` }, { transform: `${p} rotateY(0deg) scale(1)` }],
       { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
     ).finished
-    await new Promise((r) => setTimeout(r, 120)) // a beat on the seal before it breaks
+    await new Promise((r) => setTimeout(r, 420)) // a beat on the seal before it breaks
   }
 
   envelope.addEventListener('click', async () => {
