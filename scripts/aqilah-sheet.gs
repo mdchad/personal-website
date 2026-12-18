@@ -19,6 +19,10 @@
  * envelopes, one per guest, and each picks their own; their own code (F) still
  * records who opened it and whose RSVP it is. The group name is what the link
  * preview's envelope says ("Keluarga Harun"); the first member's Version is the group's.
+ *
+ * Link previews: the menu asks Trigger.dev to draw them (trigger/aqilah-og.ts).
+ * Needs the script property TRIGGER_SECRET_KEY (Project Settings → Script
+ * Properties): a Trigger.dev Production secret key, tr_prod_…
  */
 
 const SECRET = 'REPLACE_WITH_SECRET'
@@ -139,7 +143,11 @@ function rowForCode(code) {
 // ── menu: give every named guest without a code a fresh random one ────
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Wedding').addItem('Generate missing codes', 'generateMissingCodes').addToUi()
+  SpreadsheetApp.getUi()
+    .createMenu('Wedding')
+    .addItem('Generate missing codes', 'generateMissingCodes')
+    .addItem('Update link previews', 'updateLinkPreviews')
+    .addToUi()
 }
 
 // Every named guest gets their own code; every group gets one code, written on
@@ -197,7 +205,30 @@ function generateMissingCodes() {
   }
   codeRange.setNumberFormat('@').setValues(codes)
   groupRange.setNumberFormat('@').setValues(groupCodes)
-  SpreadsheetApp.getActive().toast(added ? `Added ${added} code(s)` : 'Every guest and group already has a code')
+  const previews = requestPreviews()
+  SpreadsheetApp.getActive().toast((added ? `Added ${added} code(s)` : 'Every guest and group already has a code') + '. ' + previews)
+}
+
+// ── link previews: Trigger.dev draws any that are missing or show an old name ──
+
+function updateLinkPreviews() {
+  SpreadsheetApp.getActive().toast(requestPreviews())
+}
+
+function requestPreviews() {
+  const key = PropertiesService.getScriptProperties().getProperty('TRIGGER_SECRET_KEY')
+  if (!key) return 'Link previews not started: TRIGGER_SECRET_KEY is not set'
+  SpreadsheetApp.flush() // the task reads the sheet, so write any new codes first
+  const res = UrlFetchApp.fetch('https://api.trigger.dev/api/v1/tasks/aqilah-og/trigger', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + key },
+    payload: JSON.stringify({ payload: {} }),
+    muteHttpExceptions: true,
+  })
+  return res.getResponseCode() === 200
+    ? 'Link previews will be ready in about a minute'
+    : 'Link previews failed to start (' + res.getResponseCode() + ')'
 }
 
 function randomCode() {
