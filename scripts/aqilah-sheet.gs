@@ -12,7 +12,8 @@
  *                                             → appends a row to RSVPs
  *
  * Guests tab columns: B Name · C Phone · D Address as · E Version · F Code
- *                     · G Link · H Send · I Opened · J RSVP · K Group · L Group code
+ *                     · G Link · H Send · I Telegram · J Opened · K RSVP · L Group · M Group code
+ * (the script finds columns by position: moving one means updating COL below)
  *
  * Groups: guests with the same Group name share one link for the group chat
  * (?g=<group code>, repeated on each of their rows). It opens on a stack of
@@ -29,7 +30,7 @@ const SECRET = 'REPLACE_WITH_SECRET'
 
 const GUESTS = 'Guests'
 const RSVPS = 'RSVPs'
-const COL = { name: 2, addressAs: 4, version: 5, code: 6, opened: 9, group: 11, groupCode: 12 } // 1-based
+const COL = { name: 2, addressAs: 4, version: 5, code: 6, opened: 10, group: 12, groupCode: 13 } // 1-based
 
 function doGet(e) {
   const p = e.parameter || {}

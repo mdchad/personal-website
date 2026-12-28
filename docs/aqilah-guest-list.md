@@ -24,26 +24,31 @@ Row 1 is the header. Column A is empty.
 | D | Address as | you, optional | What the envelope shows, e.g. "Encik Ahmad & Family" |
 | E | Version | you | Dropdown `ms` (default) or `en` (English-only invitation, `?en`) |
 | F | Code | generated | 5 characters from `23456789abcdefghjkmnpqrstuvwxyz` (no 0/o, 1/l/i look-alikes), unique, stored as **text** |
-| G | Link | formula | `https://irsyad.dev/aqilah?g=<code>`, or `?en&g=<code>` for `en`; the **group** link if L has a code |
+| G | Link | formula | `https://irsyad.dev/aqilah?g=<code>`, or `?en&g=<code>` for `en`; the **group** link if M has a code |
 | H | Send | formula | WhatsApp link with the message template filled in; for a group, no number (pick the group chat) and `{name}` is the group name |
-| I | Opened | the website | Date of the guest's first visit |
-| J | RSVP | formula | Latest "N pax" from the RSVPs tab, matched by code |
-| K | Group | you, optional | e.g. "Keluarga Harun"; guests with the same Group share one link |
-| L | Group code | generated | The group's code, repeated on each member's row |
+| I | Telegram | formula | Telegram share link with the same message; you pick the chat |
+| J | Opened | the website | Date of the guest's first visit |
+| K | RSVP | formula | Latest "N pax" from the RSVPs tab, matched by code |
+| L | Group | you, optional | e.g. "Keluarga Harun"; guests with the same Group share one link |
+| M | Group code | generated | The group's code, repeated on each member's row |
 
-Formulas in G, H and J are filled down to row 60. If the list grows past
-row 59, copy row 2's G, H and J down further.
+The sheet script finds columns by **position** (`COL` in `scripts/aqilah-sheet.gs`).
+If a column is moved or inserted before M, update `COL`, paste the script and
+deploy a new version, or Opened stamps, group links and code generation write
+to the wrong columns.
 
-Message templates (`{name}` and `{link}` placeholders): **M2** for `ms`,
-**M15** for `en`. These are merged cells beside the table.
+Formulas in G, H, I and K, and the Version and Group dropdowns, are filled down to row 200.
+
+Message templates (`{name}` and `{link}` placeholders): **N2** for `ms`,
+**N15** for `en`. These are merged cells beside the table.
 
 The **RSVPs** tab gets one row per submission (resubmits are new rows):
 Time · Code · Name · Plus · Total pax · Version · RSVP ID.
 
 ## Groups (one link for a group chat)
 
-Type the same Group name (K) on each member's row, then generate codes: the
-group gets one code (L), repeated on every member's row, and their Link and
+Type the same Group name (L) on each member's row, then generate codes: the
+group gets one code (M), repeated on every member's row, and their Link and
 Send switch to the group link. Send it once, from any member's row. The first
 member's Version decides the group link's language.
 
@@ -66,14 +71,14 @@ Either way works; both only fill rows that have a Name and no Code, and never
 change an existing code (links already sent must keep working).
 
 1. **In the sheet:** menu **Wedding → Generate missing codes** (from the Apps
-   Script; reload the sheet if the menu isn't there). Fills F and L.
-2. **Via Claude:** read `Guests!B:L`, then for each row with a Name and an
+   Script; reload the sheet if the menu isn't there). Fills F and M.
+2. **Via Claude:** read `Guests!B:M`, then for each row with a Name and an
    empty Code, write a new random 5-character code from the alphabet above,
-   unique against every existing code **in F and L**, with a leading `'` so
-   Sheets keeps it as text (e.g. `'k7q2m`). For each Group name (K, ignoring
-   case), reuse the code already in L on any of its rows, or make one new
-   code, and write it into L on all its rows. Default empty Version cells to
-   `ms`. Then read back `Guests!B:L` and check every named row has a Code, a
+   unique against every existing code **in F and M**, with a leading `'` so
+   Sheets keeps it as text (e.g. `'k7q2m`). For each Group name (L, ignoring
+   case), reuse the code already in M on any of its rows, or make one new
+   code, and write it into M on all its rows. Default empty Version cells to
+   `ms`. Then read back `Guests!B:M` and check every named row has a Code, a
    Link and a Send.
 
 Afterwards nothing needs deploying. The Worker keeps a copy of the whole list
@@ -129,7 +134,7 @@ guest's code, clear both, or that guest's real first visit won't be recorded:
 bunx wrangler kv key delete --binding ATTIRE_KV --remote "aqilah-opened:<code>"
 ```
 
-and empty that guest's cell in column I.
+and empty that guest's cell in column J (Opened).
 
 ## If the Apps Script changes
 
